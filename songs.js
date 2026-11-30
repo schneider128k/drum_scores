@@ -326,6 +326,28 @@ window.SONGS = [
     "lyrics": true
   },
   {
+    "id": "43010_2",
+    "song_id": 43010,
+    "part_id": 2,
+    "instrument": "drums",
+    "artist": "Mayhem",
+    "title": "Funeral Fog",
+    "name": "Hellhammer",
+    "lyrics": false
+  },
+  {
+    "id": "9000008_1",
+    "song_id": 9000008,
+    "part_id": 1,
+    "instrument": "drums",
+    "artist": "Mayhem",
+    "title": "Funeral Fog (simplified)",
+    "name": "Drums | Simplified: thrash beat + 8th-note double bass",
+    "lyrics": false,
+    "version_of": "43010_2",
+    "version": "Simplified 1"
+  },
+  {
     "id": "487_6",
     "song_id": 487,
     "part_id": 6,
