@@ -68,7 +68,18 @@ let IS_TAB = false;
 // kick, hi-hat foot) stems DOWN with beams below. A chord holding both stems up,
 // since it reads as one unison hit.
 let SPLIT_STEMS = false;
-let NO_CLEF = false;          // score.no_clef: drop the percussion clef (and its reserved width)
+let NO_CLEF = false;
+// score.strict_timing: every bar the same width and every note at its exact time
+// inside the bar (x linear in time), sized so the densest bar's closest onsets still
+// get STRICT_GAP px. The cursor then sits on each note exactly when it sounds,
+// at one constant speed (see STRICT_LEAD).
+let STRICT = false;
+const STRICT_GAP = 20;            // closest onsets: ~a notehead plus a small gap
+// In strict mode the whole row is ONE linear time→x map: beat 1 of every bar sits
+// STRICT_LEAD px right of its bar line, and the bar's time spans the full stave width.
+// Bars are equal width, so the cursor (anchored only at those beat-1 points) moves at
+// one constant speed, and each note is placed on that same line.
+const STRICT_LEAD = 12;          // score.no_clef: drop the percussion clef (and its reserved width)
 let NO_TIME_SIG = false;      // score.no_time_sig: don't print the meter (e.g. 4/4 on a one-page gig chart)
 let NO_BAR_NUMBERS = false;   // score.no_bar_numbers: print no measure numbers (less clutter on a gig chart)
 let TUNING = null;            // MIDI numbers high→low (tab only)
@@ -461,6 +472,10 @@ function buildMeasureTickables(measure) {
         if (c.dn.accent > maxAccent) maxAccent = c.dn.accent;
       });
       n.__accent = maxAccent;
+      // Buzz roll: a note flagged `buzz` gets a "z" through its stem (drawBuzzMarks).
+      n.__buzz = t.notes.some(dn => dn.buzz);
+      // Single-stroke roll: a note flagged `roll` gets three tremolo slashes on its stem.
+      n.__roll = t.notes.some(dn => dn.roll);
       n.__posf = t.relpos[0] / t.relpos[1];
       n.__abspos = mPos[0] / mPos[1] + n.__posf;
 
@@ -815,6 +830,37 @@ function drawAccentBand(ctx, stave, notes) {
   ctx.restore();
 }
 
+// Buzz roll ("z" on the stem) and single-stroke roll (3 slashes), drawn after the notes so the stem extents are known.
+function drawBuzzMarks(ctx, notes) {
+  ctx.save();
+  ctx.setFont('Times New Roman', 15, 'italic bold');
+  ctx.setFillStyle(NOTE_COLOR);
+  for (const n of notes) {
+    if (!(n.__buzz || n.__roll) || (n.isRest && n.isRest()) || !n.getStemExtents) continue;
+    const { topY, baseY } = n.getStemExtents();
+    const sx = n.getStemX();
+    if (n.__buzz) {
+      ctx.fillText('z', sx - 4, (topY + baseY) / 2 + 5);
+      continue;
+    }
+    // Roll: three short slanted bars on the stem; a stemless (whole) note gets them
+    // above its highest notehead instead.
+    const stemless = n.getDuration && n.getDuration() === 'w';
+    const cx = stemless ? n.getNoteHeadBeginX() + 6 : sx;
+    const mid = stemless ? Math.min(...n.getYs()) - 16 : (topY + baseY) / 2;
+    for (let k = -1; k <= 1; k++) {
+      const y = mid + k * 4.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - 5, y + 2.5);
+      ctx.lineTo(cx + 5, y - 2.5);
+      ctx.setLineWidth(2.5);
+      ctx.setStrokeStyle(NOTE_COLOR);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 // Attach lyric syllables to the notes, BEFORE formatting. We use a VexFlow
 // Annotation purely to RESERVE horizontal space: it reserves half the text
 // width on each side of the note, so dense syllables push the notes apart
@@ -1127,6 +1173,25 @@ function buildMeasure(m, lyrics) {
     } else {
       minW = Math.max(minW, notes.length * 26);
     }
+    if (STRICT) {
+      // Width so the closest pair of onsets (and the last onset vs the bar line)
+      // are STRICT_GAP px apart at a time-linear layout.
+      let total = 0, acc = 0;
+      try { total = voice.getTicksUsed().value(); } catch (_) {}
+      if (total) {
+        const on = [];
+        for (const t of notes) {
+          if (!(t.isRest && t.isRest())) on.push(acc / total);
+          let tk = 0; try { tk = t.getTicks().value(); } catch (_) {}
+          acc += tk;
+        }
+        let g = 1;
+        for (let i = 1; i < on.length; i++) if (on[i] - on[i - 1] > 1e-6) g = Math.min(g, on[i] - on[i - 1]);
+        // …and the last note's head (beat-1 lead + half a head) must clear the bar line.
+        const tail = on.length ? 1 - on[on.length - 1] : 1;
+        minW = Math.max(minW, STRICT_GAP / g, (STRICT_LEAD + 14) / tail);
+      }
+    }
   }
   return { m, notes, voice, minW, tuplets };
 }
@@ -1167,13 +1232,17 @@ function allocateWidths(weights, floors, target, cap) {
 // cursor anchors (read after draw) all follow. Composed with duration-weighted
 // bar widths, this makes the cursor's pixel velocity constant within a steady
 // bar — the spatial half of "smooth".
-function applyProportionalSpacing(voice, usable) {
+function applyProportionalSpacing(voice, usable, strictMap) {
   const ticks = voice.getTickables();
+  // Returns how far (px) the placed notes ended up from their proportional onset
+  // positions — Infinity when VexFlow's own layout is kept. The row renderer gives a
+  // bar that deviates noticeably per-note cursor anchors, so the cursor still reaches
+  // each note exactly when it sounds (e.g. a crammed triplet fill).
   const n = ticks.length;
-  if (n < 2 || usable <= 0) return;
+  if (n < 2 || usable <= 0) return 0;
   let total = 0;
   try { total = voice.getTicksUsed().value(); } catch (_) {}
-  if (!total) return;
+  if (!total) return 0;
 
   // half[i] = half the tickable's FULL formatted width (notehead + dots + the lyric/
   // accidental space it reserved) — drives the inter-note min gap, so dense syllables
@@ -1190,6 +1259,26 @@ function applyProportionalSpacing(voice, usable) {
     rightExt[i] = wd + HEAD_OVERHANG;
     let tk = 0; try { tk = ticks[i].getTicks().value(); } catch (_) {}
     acc += tk;
+  }
+  if (strictMap) {
+    // Time-linear on the row's cursor line: head centre = barline + LEAD + f·W
+    // (tick-context x is relative to the stave's note-start x; half[i] ≈ head centre).
+    for (let i = 0; i < n; i++) {
+      const t = ticks[i];
+      const tc = t.getTickContext && t.getTickContext();
+      if (!tc || !tc.setX) continue;
+      const want = strictMap.offset + (ideal[i] / usable) * strictMap.W;   // head centre, rel. to note-start x
+      tc.setX(want - half[i]);
+      // Correct by the drawn head's real centre (stem-down drum heads sit right of
+      // the tick context), so the note lands exactly on the cursor line.
+      try {
+        if (t.getNoteHeadBeginX && !(t.isRest && t.isRest())) {
+          const c = (t.getNoteHeadBeginX() + t.getNoteHeadEndX()) / 2 - strictMap.noteStartX;
+          tc.setX(tc.getX() + (want - c));
+        }
+      } catch (_) {}
+    }
+    return 0;
   }
   let PAD = SPACING_PAD;
   const gap = i => half[i] + half[i + 1] + PAD;   // min centre-to-centre
@@ -1209,7 +1298,7 @@ function applyProportionalSpacing(voice, usable) {
   // against the barline (no trailing space after "+ of 4"). Real crams still bail.
   if (need > usable) {
     const k = usable / need;
-    if (k < 0.85) return;
+    if (k < 0.85) return Infinity;
     for (let i = 0; i < n; i++) half[i] *= k;
     PAD *= k;
   }
@@ -1234,7 +1323,7 @@ function applyProportionalSpacing(voice, usable) {
   const M = new Array(n);
   M[n - 1] = usable - rightExt[n - 1];
   for (let i = n - 2; i >= 0; i--) M[i] = Math.min(M[i + 1] - gap(i), usable - rightExt[i]);
-  if (M[0] < half[0]) return;                        // can't stay monotone — keep VexFlow's layout
+  if (M[0] < half[0]) return Infinity;                        // can't stay monotone — keep VexFlow's layout
   const x = new Array(n);
   let lo = half[0];                                  // left edge / running min from prior note
   for (let i = 0; i < n; i++) {
@@ -1242,10 +1331,13 @@ function applyProportionalSpacing(voice, usable) {
     lo = x[i] + (i + 1 < n ? gap(i) : 0);            // next note must clear this one by ≥ min gap
   }
 
+  let dev = 0;
   for (let i = 0; i < n; i++) {
     const tc = ticks[i].getTickContext && ticks[i].getTickContext();
     if (tc && tc.setX) tc.setX(x[i]);
+    dev = Math.max(dev, Math.abs(x[i] - ideal[i]));
   }
+  return dev;
 }
 
 // Lay out and draw one row of pre-built measures into `container`, sized to
@@ -1284,7 +1376,10 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
   // Bar widths proportional to musical duration (not content density), floored at
   // each bar's min legible width. A 2/4 bar is then half a 4/4 bar, and the whole
   // row is one linear time→x map (constant cursor velocity within a steady bar).
-  const weights = built.map(b => b.m.duration[0] / b.m.duration[1]);
+  // A bar may ask for extra room inside its row (`width_weight`, e.g. 1.5): a crammed
+  // triplet fill then gets space for its notes to sit where they sound; the row's
+  // other bars give up the difference. Row packing (musical time) is unaffected.
+  const weights = built.map(b => (b.m.duration[0] / b.m.duration[1]) * (b.m.width_weight || 1));
   const floors = built.map(b => b.minW);
   const widths = allocateWidths(weights, floors, target, fullAvail);
 
@@ -1362,15 +1457,16 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     if (SCHED) {
       const mStart = m.position[0] / m.position[1];
       const mEnd = mStart + m.duration[0] / m.duration[1];
-      corners.push({ seconds: SCHED.at(mStart), x: stave.getNoteStartX() });
+      const x0 = STRICT ? stave.getX() + STRICT_LEAD : stave.getNoteStartX();
+      corners.push({ seconds: SCHED.at(mStart), x: x0 });
       if (rowStartPos === null) {
         rowStartPos = mStart;
-        rowStartX = stave.getNoteStartX();
+        rowStartX = x0;
         rowYTop = stave.getYForLine(0) - ACCENT_Y_RISE - 4;
         rowYBottom = stave.getYForLine(BOTTOM_LINE) + beamDrop() + (IS_PRINT ? PRINT_LYRIC_GAP : LYRIC_GAP) + 4;
       }
       rowEndPos = mEnd;
-      rowEndX = stave.getNoteEndX();
+      rowEndX = STRICT ? stave.getX() + stave.getWidth() + STRICT_LEAD : stave.getNoteEndX();
     }
 
     // Section label (Intro / Verse 1 / Chorus …) drawn by hand for colour control:
@@ -1465,7 +1561,10 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     for (const n of notes) { if (n.setStave) n.setStave(stave); }   // so getYs() works below
     try {
       new VF.Formatter().joinVoices([voice]).format([voice], noteArea - 6);
-      applyProportionalSpacing(voice, noteArea - 6);
+      m.__spacingDev = applyProportionalSpacing(voice, noteArea - 6, STRICT
+        ? { offset: stave.getX() + STRICT_LEAD - stave.getNoteStartX(), W: stave.getWidth(),
+            noteStartX: stave.getNoteStartX() }
+        : null);
     } catch (e) { console.warn('format failed m', m.index, e); }
 
     // Width is now reserved; blank the annotations so they don't draw at their
@@ -1636,6 +1735,7 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
       n.drawNoteHeads();
     }
     drawAccentBand(ctx, stave, notes);
+    drawBuzzMarks(ctx, notes);
 
     // Tuplet brackets / "3" — drawn last because they read the notes' rendered
     // Y positions (set by voice.draw). Grey to match the section labels.
@@ -1650,8 +1750,24 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     }
     }   // end drum-draw branch
 
+    // Cursor anchors are per-barline (captured above) — constant velocity inside a
+    // proportionally spaced bar. A bar whose notes had to be squeezed off their onset
+    // positions (spacing deviation > 20 px; mildly squeezed 8th grooves sit ~15 px off and keep the smooth per-bar glide) also gets one anchor per note onset, so
+    // the cursor is on each note exactly when it sounds (Satin Doll bar 24 triplets).
+    if (SCHED && m.__spacingDev > 20) {
+      const mStart = m.position[0] / m.position[1];
+      let lastPos = mStart;
+      for (const n of notes) {
+        if ((n.isRest && n.isRest()) || n.__abspos == null || !(n.__abspos > lastPos + 1e-9)) continue;
+        if (!n.getNoteHeadBeginX) continue;
+        lastPos = n.__abspos;
+        corners.push({ seconds: SCHED.at(n.__abspos),
+                       x: (n.getNoteHeadBeginX() + n.getNoteHeadEndX()) / 2 });
+      }
+    }
+
     // Collect this bar's lyrics (drawn together afterwards so hyphens can span
-    // bar lines). Cursor anchors are per-barline now (captured above), not per-note.
+    // bar lines).
     for (const n of notes) {
       if (!n.__lyric && !n.__lyric2) continue;
       // Centre x under the note. StaveNotes expose note-head begin/end; TabNotes
@@ -1709,6 +1825,7 @@ function renderScore(score, container, opts) {
   IS_TAB = INSTRUMENT !== 'drums';
   // Jazz two-voice engraving, opt-in per score. Never on for tab.
   SPLIT_STEMS = !IS_TAB && !!score.split_stems;
+  STRICT = !IS_TAB && !!score.strict_timing;
   NO_CLEF = !IS_TAB && !!score.no_clef;
   NO_TIME_SIG = !!score.no_time_sig;
   NO_BAR_NUMBERS = !!score.no_bar_numbers;
@@ -1762,7 +1879,9 @@ function renderScore(score, container, opts) {
   // label line and give the row box the same amount back — otherwise the labels of
   // the first row clip against the top of the SVG and later rows collide.
   const TOP_STACK_EXTRA = Math.max(0, LABEL_Y_RISE - SECTION_RISE);
-  const rowTop = (print ? PRINT_ROW_TOP : ROW_TOP) + TOP_STACK_EXTRA;
+  // Strict-timing charts (no lyrics) also trim the screen headroom above the staff.
+  const rowTop = (print ? PRINT_ROW_TOP : ROW_TOP - (STRICT && !(lyrics && lyrics.length) ? 14 : 0))
+    + TOP_STACK_EXTRA;
   // Print crops each row to what it actually INKS instead of a fixed box: the SVG's
   // unused bottom band is the white space you see between systems on the page, and a
   // score with no lyrics was still reserving the lyric line. Measured off the same
@@ -1786,7 +1905,16 @@ function renderScore(score, container, opts) {
   };
   const fixedRowHeight = (print ? PRINT_ROW_HEIGHT : ROW_HEIGHT) + (IS_TAB ? TAB_ROW_EXTRA : 0) + TOP_STACK_EXTRA
     + (HAS_LYRIC2 && lyrics.length ? LYRIC_LINE2_GAP : 0);
-  const rowHeightFor = (rowBuilt) => (print && !IS_TAB) ? printRowHeight(rowBuilt) : fixedRowHeight;
+  // Screen rows for a strict-timing chart (no lyrics) are cropped the same way as print:
+  // staff + flat-beam band + any bar caption, instead of the fixed lyric-ready box.
+  const screenRowHeight = (rowBuilt) => {
+    const sp = 10;
+    const inked = rowTop + 8 * sp + BEAM_DROP + 8;
+    const capDrop = rowBuilt.some(b => b.m.caption && b.m.caption_low) ? CAPTION_LOW_DROP : 0;
+    return Math.round(rowBuilt.some(b => b.m.caption) ? Math.max(inked, rowTop + 8 * sp + 38 + capDrop + 8) : inked);
+  };
+  const rowHeightFor = (rowBuilt) => (print && !IS_TAB) ? printRowHeight(rowBuilt)
+    : (STRICT && !(lyrics && lyrics.length)) ? screenRowHeight(rowBuilt) : fixedRowHeight;
 
   // Build every measure once, then greedily pack bars into a row until the next bar
   // would push the row past ROW_BEATS quarter-note beats, with a forced break before

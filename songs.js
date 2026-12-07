@@ -166,6 +166,18 @@ window.SONGS = [
     "version": "Conga groove in B"
   },
   {
+    "id": "9000002_9",
+    "song_id": 9000002,
+    "part_id": 9,
+    "instrument": "drums",
+    "artist": "Duke Ellington",
+    "title": "Satin Doll",
+    "name": "Drums | Swing groove, B on the crash, my fills | ♩=112",
+    "lyrics": false,
+    "version_of": "9000002_5",
+    "version": "My fills"
+  },
+  {
     "id": "86505_7",
     "song_id": 86505,
     "part_id": 7,
