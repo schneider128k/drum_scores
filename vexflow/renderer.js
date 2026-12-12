@@ -1831,7 +1831,8 @@ function renderScore(score, container, opts) {
   STRICT = !IS_TAB && !!score.strict_timing;
   NO_CLEF = !IS_TAB && !!score.no_clef;
   NO_TIME_SIG = !!score.no_time_sig;
-  NO_BAR_NUMBERS = !!score.no_bar_numbers;
+  // score.print_no_bar_numbers: numbers on screen, none on paper (Satin Doll, 2026-12-12)
+  NO_BAR_NUMBERS = !!score.no_bar_numbers || (IS_PRINT && !!score.print_no_bar_numbers);
   // Up-stem beams share the space above the staff, so the accent band and the
   // number/label line both move up out of their way (see SPLIT_ACCENT_RISE).
   ACCENT_Y_RISE = SPLIT_STEMS ? SPLIT_ACCENT_RISE : ACCENT_RISE;
