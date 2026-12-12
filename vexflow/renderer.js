@@ -1981,8 +1981,11 @@ function renderScore(score, container, opts) {
   // On screen the wrappers are inert (plain blocks), so nothing else changes.
   let group = null;
   const newGroup = () => {
+    const first = !group;
     group = document.createElement('div');
     group.className = 'section-group';
+    // `print_section_gap` (px): extra air before each section on paper (Satin Doll, 2026-12-12).
+    if (print && score.print_section_gap && !first) group.style.marginTop = score.print_section_gap + 'px';
     container.appendChild(group);
     return group;
   };
