@@ -692,6 +692,16 @@ window.SONGS = [
     "lyrics": false
   },
   {
+    "id": "9000009_1",
+    "song_id": 9000009,
+    "part_id": 1,
+    "instrument": "drums",
+    "artist": "Traditional Carol",
+    "title": "Angels We Have Heard On High",
+    "name": "Drums | Swing groove, cross-stick on 4 | ♩=120",
+    "lyrics": false
+  },
+  {
     "id": "20359_9",
     "song_id": 20359,
     "part_id": 9,
