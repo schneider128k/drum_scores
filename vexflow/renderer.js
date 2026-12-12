@@ -2021,7 +2021,8 @@ function renderScore(score, container, opts) {
   else if (wantRoadmap) renderRoadmap(score, container);
   else renderDrumKey(score, container);
   if (!IS_TAB) renderPerformanceNotes(score, container);
-  if (!IS_TAB && score.form_at_end) renderForm(score, container);
+  // `print_no_form`: the road map shows on screen but not on paper (Satin Doll, 2026-12-12).
+  if (!IS_TAB && score.form_at_end && !(print && score.print_no_form)) renderForm(score, container);
 }
 
 // Tab legend: the open-string tuning, low→high, named (the tab equivalent of the
