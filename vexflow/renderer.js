@@ -1474,12 +1474,15 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     // `label` is the same text in the same band but WITHOUT a section's side effects —
     // no forced line break, no entry in the road map. It names a single bar ("Fill",
     // "Solo") inside a section that is already running.
-    let topTextX = topBandX;
+    // score.bold_sections (Satin Doll "My fills", 2026-12-12): section names bold,
+    // dark and nudged a little right of the bar number, easier to find at a glance.
+    const boldSec = !!(window.SCORE && window.SCORE.bold_sections);
+    let topTextX = topBandX + (boldSec ? 6 : 0);
     for (const t of [m.marker, m.label]) {
       if (!t) continue;
       ctx.save();
-      ctx.setFont(...SECTION_FONT);
-      ctx.setFillStyle(SECTION_COLOR);
+      ctx.setFont(...(boldSec ? ['Georgia', Math.max(15, SECTION_FONT[1]), 'bold'] : SECTION_FONT));
+      ctx.setFillStyle(boldSec ? '#000' : SECTION_COLOR);
       ctx.fillText(t, topTextX, stave.getYForLine(0) - LABEL_Y_RISE);
       topTextX += ctx.measureText(t).width + 12;
       ctx.restore();
