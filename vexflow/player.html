@@ -249,11 +249,13 @@
   </script>
 
   <!-- Load the score chosen by ?song=<id>_<part>. document.write keeps it
-       synchronous so renderer.js sees window.SCORE on first run. -->
+       synchronous so renderer.js sees window.SCORE on first run. The ?t= stamp
+       makes every visit fetch the score fresh: iPad Safari kept a stale copy
+       even after closing the tab (Angels count-in, 2026-12-18). -->
   <script>
     (function () {
       const id = (new URLSearchParams(location.search).get('song') || '31_6').replace(/[^0-9_]/g, '');
-      document.write('<script src="score_' + id + '.js"><\/script>');
+      document.write('<script src="score_' + id + '.js?t=' + Date.now() + '"><\/script>');
     })();
   </script>
   <!-- Sound options: ?sound=<key> plays one of the score's extra recordings
