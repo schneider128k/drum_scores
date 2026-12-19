@@ -698,7 +698,7 @@ window.SONGS = [
     "instrument": "drums",
     "artist": "Traditional Carol",
     "title": "Angels We Have Heard On High",
-    "name": "Drums | Swing groove, cross-stick on 4 | ♩=120",
+    "name": "Drums | Swing groove, cross-stick on 4, triplet fill into the B | ♩=120",
     "lyrics": false
   },
   {
