@@ -672,6 +672,16 @@ window.SONGS = [
     "lyrics": true
   },
   {
+    "id": "9000010_1",
+    "song_id": 9000010,
+    "part_id": 1,
+    "instrument": "drums",
+    "artist": "Tommie Connor",
+    "title": "I Saw Mommy Kissing Santa Claus",
+    "name": "Drums | Swing groove, cross-stick on 4, a fill every 8 bars | ♩=115",
+    "lyrics": false
+  },
+  {
     "id": "51025_15",
     "song_id": 51025,
     "part_id": 15,
