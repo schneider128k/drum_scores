@@ -1583,7 +1583,7 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
       // a beamed pair — standard engraving, the way the eye parses the pulse. Beams
       // also break at rests and at non-beamable (quarter+) notes.
       const beamable = new Set(['8', '16', '32', '64']);
-      const beatLen = m.time_sig[1] ? 1 / m.time_sig[1] : 0.25;   // whole-note length of one beat
+      const beatLen = beatLenOf(m);   // whole-note length of one beat
       const BEAT_EPS = 1e-6;
       const beams = [];
       let run = [], runBeat = -1;
@@ -1658,7 +1658,7 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
       // generateBeams counts beats from the first note it is handed, so a run that
       // starts off the beat (a crash on "+ of 1") would otherwise group 4 and "+ of 4"
       // into different beats and leave them as two flags.
-      const beatLen = m.time_sig[1] ? 1 / m.time_sig[1] : 0.25;
+      const beatLen = beatLenOf(m);
       const beatOf = n => Math.floor((n.__posf || 0) / beatLen + 1e-6);
       let out = [];
       let i = 0;
@@ -2386,6 +2386,15 @@ function monotoneTangents(s, x) {
 // Interpolate the bar's x within a row from score-seconds, between the two bracketing
 // anchors, with the monotone cubic above. `row._hint` caches the last segment so the
 // common forward case is O(1); the tangents are computed once per row and cached.
+// Whole-note length of one felt beat, for beaming: compound meters (6/8, 9/8, 12/8)
+// group eighths in threes (a dotted quarter), simple meters by the bottom number.
+function beatLenOf(m) {
+  const [num, den] = m.time_sig || [4, 4];
+  if (!den) return 0.25;
+  if (den >= 8 && num > 3 && num % 3 === 0) return 3 / den;
+  return 1 / den;
+}
+
 function xAtTime(row, t) {
   const a = row.anchors, n = a.length;
   if (t <= a[0].seconds) return a[0].x;

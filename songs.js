@@ -328,6 +328,16 @@ window.SONGS = [
     "lyrics": true
   },
   {
+    "id": "9000011_1",
+    "song_id": 9000011,
+    "part_id": 1,
+    "instrument": "drums",
+    "artist": "John Lennon",
+    "title": "Happy Xmas (War Is Over)",
+    "name": "Drums | 6/8: hi-hat 1-6, kick 1, snare 4",
+    "lyrics": false
+  },
+  {
     "id": "11053_9",
     "song_id": 11053,
     "part_id": 9,
