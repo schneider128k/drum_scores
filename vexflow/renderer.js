@@ -68,6 +68,8 @@ let IS_TAB = false;
 // kick, hi-hat foot) stems DOWN with beams below. A chord holding both stems up,
 // since it reads as one unison hit.
 let SPLIT_STEMS = false;
+let FEET_DOWN = false;          // score.feet_down: hands stems up, feet stems down (two voices)
+let BAR_NUMBERS_ROW_START = false;  // score.bar_numbers_row_start: number only the first bar of each line
 let NO_CLEF = false;
 // score.strict_timing: every bar the same width and every note at its exact time
 // inside the bar (x linear in time), sized so the densest bar's closest onsets still
@@ -321,7 +323,30 @@ function largestDurLE(gap) {
 // and are wrapped in a VF.Tuplet so VexFlow draws the bracket/"3" and reduces the
 // spacing. Everything else still stretches to the next event to collapse the
 // tick-grid rest noise into clean hits.
-function buildMeasureTickables(measure) {
+// `vopt` (two-voice "feet down" engraving, score.feet_down): build ONE voice of the bar.
+//   keep(dn)  → which drum notes belong to this voice (others are dropped; an event left
+//               empty becomes a rest, except tuplet members which keep their slot)
+//   stem      → +1 / -1 forced stem direction
+//   capQuarter→ note values never longer than a quarter (kick on 1 reads as a quarter +
+//               rest, not a half note); hideRests → the voice's rests are invisible.
+// Feet voice: a note lasts at most to the end of its own beat (a kick on 1 = quarter,
+// a kick on "3" + "3 &" = two 8ths beamed together), the rest of the beat is silent.
+function capToBeat(rel) {
+  const x = rel[0] * 16 / rel[1];                     // position in 16ths
+  const r = Math.round(x);
+  if (Math.abs(x - r) > 1e-6) {                       // off the 16th grid (tuplets): to the beat end
+    const q = Math.floor(rel[0] * 4 / rel[1] + 1e-9);
+    return fSub([q + 1, 4], rel);
+  }
+  const k = ((r % 4) + 4) % 4;
+  return k === 0 ? [1, 4] : (k === 2 ? [1, 8] : [1, 16]);
+}
+function buildMeasureTickables(measure, vopt) {
+  if (vopt && vopt.keep && !(measure.simile || measure.blank || measure.rest || measure.ghost || measure.multirest || measure.multirest_skip)) {
+    measure = Object.assign({}, measure, {
+      events: (measure.events || []).map(ev => Object.assign({}, ev, { notes: (ev.notes || []).filter(vopt.keep) })),
+    });
+  }
   const mPos = measure.position;
 
   // Simile bar ("play the previous bar again"). The book engraving for a steady
@@ -339,7 +364,7 @@ function buildMeasureTickables(measure) {
   // silence (the drummer lays out — e.g. the call bars of a stop-time head).
   // A `ghost` bar takes this path too, but renderRow draws nothing for it — it only
   // reserves width (see renderRow).
-  if (measure.simile || measure.blank || measure.rest || measure.ghost) {
+  if (measure.simile || measure.blank || measure.rest || measure.ghost || measure.multirest || measure.multirest_skip) {
     const r = new VF.StaveNote({ keys: ['b/4'], duration: 'wr', align_center: !!measure.rest });
     if (!measure.rest) r.setStyle({ fillStyle: 'transparent', strokeStyle: 'transparent' });
     r.__accent = 0;
@@ -357,7 +382,7 @@ function buildMeasureTickables(measure) {
       if (!g) { g = { members: [], n: ev.tuplet_n, m: ev.tuplet_m }; groups.set(ev.tuplet_group, g); }
       g.members.push({ rel, ev });
     } else if (ev.notes && ev.notes.length) {
-      plain.push({ rel, notes: ev.notes, exact: ev.no_stretch ? ev.duration : null });
+      plain.push({ rel, notes: ev.notes, exact: ev.no_stretch ? ev.duration : (vopt && vopt.capQuarter ? capToBeat(rel) : null) });
     }
   }
   if (plain.length === 0 && groups.size === 0) return { tickables: [], tuplets: [] };
@@ -449,6 +474,7 @@ function buildMeasureTickables(measure) {
       n = new VF.StaveNote({ keys: ['b/4'], duration: t.dur + 'r' });
       for (let k = 0; k < t.dots; k++) VF.Dot.buildAndAttach([n], { all: true });
       n.__accent = 0;
+      if (vopt && vopt.hideRests) n.setStyle({ fillStyle: 'transparent', strokeStyle: 'transparent' });
     } else {
       const chord = chordFromNotes(t.notes);
       const keys = chord.map(c => c.key);
@@ -458,7 +484,7 @@ function buildMeasureTickables(measure) {
       // A drum note may opt into the up voice (`stem_up`) so it beams with the
       // cymbal line — e.g. a tom on "+ of 4" answering the ride on 4.
       const hasCymbal = t.notes.some(dn => (DRUM_MAP[dn.lily] || {}).voice === 1 || dn.stem_up);
-      const stemDir = (SPLIT_STEMS && hasCymbal) ? 1 : -1;
+      const stemDir = (vopt && vopt.stem) ? vopt.stem : ((SPLIT_STEMS && hasCymbal) ? 1 : -1);
       n = new VF.StaveNote({ keys, duration: t.dur, stem_direction: stemDir });
       n.__stemUp = stemDir === 1;
       for (let k = 0; k < t.dots; k++) VF.Dot.buildAndAttach([n], { all: true });
@@ -799,8 +825,13 @@ function applyPalette(print) {
   STAVE_LINE_WIDTH = p.STAVE_LW; STEM_COLOR = p.STEM; STEM_WIDTH = p.STEM_W;
   BEAM_COLOR = p.BEAM; BEAM_WIDTH = p.BEAM_W; ACCENT_COLOR = p.ACCENT;
   SECTION_COLOR = p.SECTION; NOTE_LINE_WIDTH = p.NOTE_LW; GLYPH_SCALE = p.GLYPH;
+  // score.print_glyph: bigger noteheads on paper, so a head fills its staff space.
+  if (print && window.SCORE && window.SCORE.print_glyph) GLYPH_SCALE = window.SCORE.print_glyph;
   SECTION_FONT = p.SEC_FONT; NUM_FONT = p.NUM_FONT; LYRIC_FONT = p.LYR_FONT; LYRIC_COLOR = p.LYR_COLOR;
   IS_PRINT = !!print;
+  // score.print_section_font / print_num_font: bigger section names / bar numbers on paper.
+  if (print && window.SCORE && window.SCORE.print_section_font) SECTION_FONT = ['Georgia', window.SCORE.print_section_font, 'bold'];
+  if (print && window.SCORE && window.SCORE.print_num_font) NUM_FONT = ['Georgia', window.SCORE.print_num_font, 'normal'];
 }
 applyPalette(false);   // screen palette is the default until a render says otherwise
 
@@ -1127,9 +1158,27 @@ function drawTabConnectors(ctx, built) {
 // Pulled out of renderRow so the score can be measured for line-breaking before
 // any row is laid out. Tuplet objects are created here (not at draw time) so
 // VF.Tuplet's tick reduction is already in effect for the width precalc.
+// Feet-down engraving (score.feet_down): hands (cymbals, snare, toms) stems UP,
+// feet (kick, hi-hat pedal) stems DOWN, as two real voices — the drum-book standard.
+const FEET_PIECES = new Set(['bassdrum', 'acousticbassdrum', 'pedalhihat']);
+const HANDS_VOICE = { keep: dn => !FEET_PIECES.has(dn.lily), stem: 1 };
+const FEET_VOICE  = { keep: dn => FEET_PIECES.has(dn.lily), stem: -1, capQuarter: true, hideRests: true };
+// `hit` bars (band hits): the hands note is a short stemmed hit too, matching the kick.
+const HIT_HANDS_VOICE = Object.assign({}, HANDS_VOICE, { capQuarter: true, hideRests: true });
+
 function buildMeasure(m, lyrics) {
-  const { tickables: notes, tuplets: tupletSpecs } =
-    IS_TAB ? buildTabMeasureTickables(m) : buildMeasureTickables(m);
+  let { tickables: notes, tuplets: tupletSpecs } =
+    IS_TAB ? buildTabMeasureTickables(m) : (FEET_DOWN ? buildMeasureTickables(m, m.hit ? HIT_HANDS_VOICE : HANDS_VOICE) : buildMeasureTickables(m));
+  let notes2 = [], voice2 = null;
+  if (FEET_DOWN && !IS_TAB) {
+    const f = buildMeasureTickables(m, FEET_VOICE);
+    if (f.tickables.some(n => !(n.isRest && n.isRest()))) {
+      notes2 = f.tickables;
+      tupletSpecs = tupletSpecs.concat(f.tuplets);
+      // A bar with feet only still needs a (silent) hands voice to carry the bar.
+      if (!notes.length) notes = buildMeasureTickables(Object.assign({}, m, { blank: true })).tickables;
+    }
+  }
   let voice = null, minW = 40;
   const tuplets = [];
   if (notes.length) {
@@ -1146,8 +1195,12 @@ function buildMeasure(m, lyrics) {
     }
     voice = new VF.Voice({ num_beats: m.time_sig[0], beat_value: m.time_sig[1] });
     voice.setStrict(false).addTickables(notes);
+    if (notes2.length) {
+      voice2 = new VF.Voice({ num_beats: m.time_sig[0], beat_value: m.time_sig[1] });
+      voice2.setStrict(false).addTickables(notes2);
+    }
     try {
-      minW = new VF.Formatter().preCalculateMinTotalWidth([voice]);
+      minW = new VF.Formatter().preCalculateMinTotalWidth(voice2 ? [voice, voice2] : [voice]);
     } catch (e) { console.warn('minwidth failed m', m.index, e); }
 
     // Floor the bar's min width by its note count so a dense run gets room rather
@@ -1171,7 +1224,10 @@ function buildMeasure(m, lyrics) {
       }
       minW = Math.max(minW, floor);
     } else {
-      minW = Math.max(minW, notes.length * 26);
+      // score.print_note_floor: tighter per-note floor on paper → the row's internal
+      // width shrinks, so the SVG scales up: a bigger staff with the same bars per line.
+      const nf = (IS_PRINT && window.SCORE && window.SCORE.print_note_floor) || 26;
+      minW = Math.max(minW, notes.length * nf);
     }
     if (STRICT) {
       // Width so the closest pair of onsets (and the last onset vs the bar line)
@@ -1193,7 +1249,13 @@ function buildMeasure(m, lyrics) {
       }
     }
   }
-  return { m, notes, voice, minW, tuplets };
+  // score.print_squeeze (0..1): on paper, ask for less width per bar than VexFlow's
+  // generous minimum, so the same bars per line render with a bigger staff.
+  if (IS_PRINT && !IS_TAB && window.SCORE && window.SCORE.print_squeeze) {
+    const nf = window.SCORE.print_note_floor || 26;
+    minW = Math.max(notes.length * nf, 40, minW * window.SCORE.print_squeeze);
+  }
+  return { m, notes, voice, notes2, voice2, minW, tuplets };
 }
 
 // Give each measure its width: the LARGER of its musical-duration share of
@@ -1410,12 +1472,24 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
   const BOTTOM_LINE = IS_TAB ? (NUM_LINES - 1) : 4;
 
   let x = SIDE_MARGIN;
+  let hairpin = null;   // open crescendo: { endIdx, x0 } (m.cresc_bars)
   for (let i = 0; i < built.length; i++) {
     const { m, notes, voice, tuplets } = built[i];
-    const myWidth = widths[i] + (i === 0 ? clefWidth : 0);
+    const notes2 = built[i].notes2 || [], voice2 = built[i].voice2 || null;
+    const allNotes = notes2.length ? notes.concat(notes2) : notes;
+    let myWidth = widths[i] + (i === 0 ? clefWidth : 0);
     // Ghost bar: empty space the width of a bar — no staff, number or notes. Used to
     // indent an alternative ending so its bars sit directly under the bars they replace.
     if (m.ghost) { x += myWidth; continue; }
+    // Multi-bar rest: bar `multirest: N` draws ONE wide bar spanning itself and the next
+    // N-1 bars (`multirest_skip`), with the H-bar and the count over it.
+    if (m.multirest_skip) {
+      if (SCHED) rowEndPos = m.position[0] / m.position[1] + m.duration[0] / m.duration[1];
+      continue;
+    }
+    if (m.multirest > 1) {
+      for (let k = 1; k < m.multirest && i + k < built.length; k++) myWidth += widths[i + k];
+    }
     const stave = IS_TAB
       ? new VF.TabStave(x, rowTop, myWidth, { num_lines: NUM_LINES })
       : new VF.Stave(x, rowTop, myWidth,
@@ -1438,14 +1512,17 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     // a cross-bar tie). Centred on the barline, at the section-label height so it clears
     // every notehead, accent and tie. General: applies to every bar of every song.
     let mNumRight = stave.getX();   // right edge of the number, so a same-band section label/time sig clears it
-    if (!NO_BAR_NUMBERS) {
+    if (!NO_BAR_NUMBERS && (!BAR_NUMBERS_ROW_START || i === 0)) {
       ctx.save();
       ctx.setFont(...NUM_FONT);
       ctx.setFillStyle(SECTION_COLOR);
       const label = '' + (m.number != null ? m.number : m.index);   // `number`: printed bar number override
       const w = ctx.measureText(label).width;
-      ctx.fillText(label, stave.getX() - w / 2, stave.getYForLine(0) - LABEL_Y_RISE);
-      mNumRight = stave.getX() + w / 2;
+      // Line-start-only numbers sit flush with the line's start, not centred on the
+      // barline, so they never hang off the paper's left edge.
+      const nx = BAR_NUMBERS_ROW_START ? stave.getX() : stave.getX() - w / 2;
+      ctx.fillText(label, nx, stave.getYForLine(0) - LABEL_Y_RISE);
+      mNumRight = nx + w;
       ctx.restore();
     }
     // Where same-band text (section label, time sig) may begin: past the measure number.
@@ -1549,6 +1626,36 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     // lyric channel so it reserves no width and leaves the note spacing alone.
     // `caption_low` drops it a line further, clear of a down-stem note (kick with a
     // flag) at the very end of the bar.
+    if (m.multirest > 1) {
+      const midY = stave.getYForLine(2);
+      const x0 = x + myWidth * 0.3, x1 = x + myWidth * 0.7;
+      ctx.save();
+      ctx.setFillStyle(NOTE_COLOR);
+      ctx.setStrokeStyle(NOTE_COLOR);
+      ctx.fillRect(x0, midY - 5, x1 - x0, 10);
+      ctx.setLineWidth(2);
+      ctx.beginPath(); ctx.moveTo(x0, stave.getYForLine(1)); ctx.lineTo(x0, stave.getYForLine(3)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x1, stave.getYForLine(1)); ctx.lineTo(x1, stave.getYForLine(3)); ctx.stroke();
+      ctx.setFont('Georgia', 18, 'bold');
+      const lbl = '' + m.multirest;
+      ctx.fillText(lbl, (x0 + x1) / 2 - ctx.measureText(lbl).width / 2, stave.getYForLine(0) - 8);
+      ctx.restore();
+    }
+
+    // Crescendo hairpin under the staff: opens at bar `cresc_bars` and runs N bars.
+    if (!IS_TAB && m.cresc_bars) hairpin = { endIdx: m.index + m.cresc_bars - 1, x0: stave.getNoteStartX() };
+    if (hairpin && m.index === hairpin.endIdx) {
+      const hy = stave.getYForLine(4) + beamDrop() + 18, hh = 7;   // narrow wedge, clear of the feet stems
+      const hx1 = stave.getNoteEndX();
+      ctx.save();
+      ctx.setStrokeStyle(NOTE_COLOR);
+      ctx.setLineWidth(2.2);
+      ctx.beginPath(); ctx.moveTo(hairpin.x0, hy); ctx.lineTo(hx1, hy - hh); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(hairpin.x0, hy); ctx.lineTo(hx1, hy + hh); ctx.stroke();
+      ctx.restore();
+      hairpin = null;
+    }
+
     if (m.caption) {
       ctx.save();
       ctx.setFont('Georgia', 15, 'bold', 'italic');
@@ -1561,13 +1668,21 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
 
     if (!voice) continue;
     const noteArea = stave.getNoteEndX() - stave.getNoteStartX();
-    for (const n of notes) { if (n.setStave) n.setStave(stave); }   // so getYs() works below
+    for (const n of allNotes) { if (n.setStave) n.setStave(stave); }   // so getYs() works below
     try {
-      new VF.Formatter().joinVoices([voice]).format([voice], noteArea - 6);
-      m.__spacingDev = applyProportionalSpacing(voice, noteArea - 6, STRICT
+      const vs = voice2 ? [voice, voice2] : [voice];
+      new VF.Formatter().joinVoices(vs).format(vs, noteArea - 6);
+      const smap = STRICT
         ? { offset: stave.getX() + STRICT_LEAD - stave.getNoteStartX(), W: stave.getWidth(),
             noteStartX: stave.getNoteStartX() }
-        : null);
+        : null;
+      m.__spacingDev = applyProportionalSpacing(voice, noteArea - 6, smap);
+      // Two voices share tick contexts. Only when the hands spacing worked, also place
+      // the feet-only onsets, then re-space the hands (they win where both sound).
+      if (voice2 && isFinite(m.__spacingDev)) {
+        applyProportionalSpacing(voice2, noteArea - 6, smap);
+        m.__spacingDev = applyProportionalSpacing(voice, noteArea - 6, smap);
+      }
     } catch (e) { console.warn('format failed m', m.index, e); }
 
     // Width is now reserved; blank the annotations so they don't draw at their
@@ -1681,11 +1796,22 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     };
     let beams = [];
     try {
+      if (FEET_DOWN) {
+        // Two voices: each beams on its own line (hands above, feet below), by beat.
+        // Rests stay in the list so the beat count is right; they break the beams.
+        beams = VF.Beam.generateBeams(notes.filter(n => !n.__tuplet), beamOptsUp);
+        if (notes2.length) beams = beams.concat(VF.Beam.generateBeams(notes2.filter(n => !n.__tuplet), beamOpts));
+        for (const tp of tuplets) {
+          const tn = tp.notes.filter(n => !(n.isRest && n.isRest()));
+          if (tn.length >= 2) beams = beams.concat(VF.Beam.generateBeams(tn, tn[0].__stemUp ? beamOptsUp : beamOpts));
+        }
+      } else {
       // Beam the plain notes together; beam each tuplet group on its OWN notes so
       // a triplet's members beam as a clean unit and never merge with their
       // neighbours (the stray-flag mess in the first tuplet attempt).
       beams = beamRuns(notes.filter(n => !n.__tuplet));
       for (const tp of tuplets) beams = beams.concat(beamRuns(tp.notes));
+      }
     } catch (e) { console.warn('beam failed m', m.index, e); }
 
     // Reset the context to dark after the grey stave so note heads stay dark,
@@ -1693,7 +1819,7 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     ctx.setFillStyle(NOTE_COLOR);
     ctx.setStrokeStyle(NOTE_COLOR);
     ctx.setLineWidth(NOTE_LINE_WIDTH);
-    for (const n of notes) {
+    for (const n of allNotes) {
       if (n.setStemStyle) n.setStemStyle({ strokeStyle: STEM_COLOR, lineWidth: STEM_WIDTH });
       if (n.setLedgerLineStyle) {
         n.setLedgerLineStyle({ strokeStyle: STAVE_COLOR, lineWidth: STAVE_LINE_WIDTH });
@@ -1711,7 +1837,7 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     // the fix for the "stem that doesn't connect" report.
     const yFlat = stave.getYForLine(4) + beamDrop();
     const yFlatUp = stave.getYForLine(0) - BEAM_RISE;
-    for (const n of notes) {
+    for (const n of allNotes) {
       if ((n.isRest && n.isRest()) || (n.hasBeam && n.hasBeam()) || !n.setStemLength) continue;
       try {
         if (n.__stemUp) {
@@ -1727,18 +1853,19 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     }
 
     voice.draw(ctx, stave);
+    if (voice2) voice2.draw(ctx, stave);
     for (const b of beams) b.setContext(ctx).draw();
     // The beam repaints the grey stems over the note heads (and beams need the
     // notes' Y-values, so they can't draw first). Redraw the heads on top so the
     // dark circles aren't clipped by the stem line.
     ctx.setFillStyle(NOTE_COLOR);
     ctx.setStrokeStyle(NOTE_COLOR);
-    for (const n of notes) {
+    for (const n of allNotes) {
       if ((n.isRest && n.isRest()) || !n.drawNoteHeads) continue;
       n.drawNoteHeads();
     }
     drawAccentBand(ctx, stave, notes);
-    drawBuzzMarks(ctx, notes);
+    drawBuzzMarks(ctx, allNotes);
 
     // Tuplet brackets / "3" — drawn last because they read the notes' rendered
     // Y positions (set by voice.draw). Grey to match the section labels.
@@ -1828,6 +1955,17 @@ function renderScore(score, container, opts) {
   IS_TAB = INSTRUMENT !== 'drums';
   // Jazz two-voice engraving, opt-in per score. Never on for tab.
   SPLIT_STEMS = !IS_TAB && !!score.split_stems;
+  FEET_DOWN = !IS_TAB && !SPLIT_STEMS && !!score.feet_down;
+  // One floor tom → the standard floor-tom space (2nd space). Only a song that also
+  // uses the low floor tom keeps the high one on the 2nd line, to tell them apart.
+  // (On the 2nd line, a step from the kick, a floor tom + kick chord got its heads
+  // pushed sideways and the kick read as coming after the tom — WoM, 2026-12-29.)
+  {
+    const usesLowFloor = (score.measures || []).some(mm => (mm.events || []).some(ev =>
+      (ev.notes || []).some(n => n.lily === 'lowfloortom')));
+    DRUM_MAP.highfloortom.key = usesLowFloor ? 'g/4' : 'a/4';
+  }
+  BAR_NUMBERS_ROW_START = !!score.bar_numbers_row_start;
   STRICT = !IS_TAB && !!score.strict_timing;
   NO_CLEF = !IS_TAB && !!score.no_clef;
   NO_TIME_SIG = !!score.no_time_sig;
@@ -1835,8 +1973,8 @@ function renderScore(score, container, opts) {
   NO_BAR_NUMBERS = !!score.no_bar_numbers || (IS_PRINT && !!score.print_no_bar_numbers);
   // Up-stem beams share the space above the staff, so the accent band and the
   // number/label line both move up out of their way (see SPLIT_ACCENT_RISE).
-  ACCENT_Y_RISE = SPLIT_STEMS ? SPLIT_ACCENT_RISE : ACCENT_RISE;
-  LABEL_Y_RISE = (SPLIT_STEMS ? SPLIT_LABEL_RISE : SECTION_RISE) - (print ? PRINT_LABEL_DROP : 0);
+  ACCENT_Y_RISE = (SPLIT_STEMS || FEET_DOWN) ? SPLIT_ACCENT_RISE : ACCENT_RISE;
+  LABEL_Y_RISE = ((SPLIT_STEMS || FEET_DOWN) ? SPLIT_LABEL_RISE : SECTION_RISE) - (print ? PRINT_LABEL_DROP : 0);
   HAS_LYRIC2 = (score.lyrics || []).some(l => l.line === 1);
   TUNING = score.tuning || null;
   NUM_LINES = (IS_TAB && TUNING && TUNING.length) ? TUNING.length : (IS_TAB ? 6 : 5);
@@ -1872,7 +2010,10 @@ function renderScore(score, container, opts) {
   // per row stays bounded. The container width only selects which regime we're in.
   const cw = Math.max(MIN_PAGE_WIDTH, Math.floor(container.clientWidth) || PAGE_WIDTH);
   const barsPerRow = print ? BARS_PER_ROW : (cw < NARROW_BP ? NARROW_BARS : BARS_PER_ROW);
-  const ROW_BEATS = barsPerRow * 4;   // quarter-note beats per row (16 iPad/print, 8 phone)
+  // `score.row_beats` (wide/print only) widens the budget, e.g. 18 so a 3-bar 6/4
+  // chorus stays on one line (Wave of Mutilation, 2026-12-29).
+  const ROW_BEATS = (barsPerRow === BARS_PER_ROW && score.row_beats) ? score.row_beats : barsPerRow * 4;
+  const rowWholes = ROW_BEATS / 4;    // whole-notes of music in a full row
   // Tab rows are taller: a 6-string TabStave + the downward rhythm stems/beams +
   // the lyric line below them need more vertical room than the 5-line drum staff,
   // or the lyric baseline falls past the row's SVG viewBox and gets clipped (the
@@ -1885,7 +2026,9 @@ function renderScore(score, container, opts) {
   const TOP_STACK_EXTRA = Math.max(0, LABEL_Y_RISE - SECTION_RISE);
   // Strict-timing charts (no lyrics) also trim the screen headroom above the staff.
   const rowTop = (print ? PRINT_ROW_TOP : ROW_TOP - (STRICT && !(lyrics && lyrics.length) ? 14 : 0))
-    + TOP_STACK_EXTRA;
+    + TOP_STACK_EXTRA
+    // a bigger print section font needs that much more headroom over the staff
+    + (print && score.print_section_font ? Math.max(0, score.print_section_font - 17) : 0);
   // Print crops each row to what it actually INKS instead of a fixed box: the SVG's
   // unused bottom band is the white space you see between systems on the page, and a
   // score with no lyrics was still reserving the lyric line. Measured off the same
@@ -1905,7 +2048,8 @@ function renderScore(score, container, opts) {
     // for it, so caption-free rows stay tight (more systems per page).
     const hasCaptions = rowBuilt.some(b => b.m.caption);
     const capDrop = rowBuilt.some(b => b.m.caption && b.m.caption_low) ? CAPTION_LOW_DROP : 0;
-    return Math.round(hasCaptions ? Math.max(inked, rowTop + 8 * sp + 38 + capDrop + 6) : inked);
+    const hairpinRoom = rowBuilt.some(b => b.m.cresc_bars) ? 26 : 0;   // crescendo wedge under the beams
+    return Math.round((hasCaptions ? Math.max(inked, rowTop + 8 * sp + 38 + capDrop + 6) : inked) + hairpinRoom);
   };
   const fixedRowHeight = (print ? PRINT_ROW_HEIGHT : ROW_HEIGHT) + (IS_TAB ? TAB_ROW_EXTRA : 0) + TOP_STACK_EXTRA
     + (HAS_LYRIC2 && lyrics.length ? LYRIC_LINE2_GAP : 0);
@@ -1943,7 +2087,7 @@ function renderScore(score, container, opts) {
   let cur = [];
   let curBeats = 0;
   for (const b of builtAll) {
-    const newSection = !!b.m.marker || !!b.m.row_break || !!b.m.group_break;   // every marked measure opens a fresh line
+    const newSection = (!!b.m.marker && !b.m.join_row) || !!b.m.row_break || !!b.m.group_break;   // every marked measure opens a fresh line
     if (cur.length && (newSection || curBeats + beatsOf(b.m) > ROW_BEATS + BEAT_EPS)) {
       rows.push(cur); cur = []; curBeats = 0;
     }
@@ -1966,12 +2110,12 @@ function renderScore(score, container, opts) {
   // barsPerRow*maxBarFloor — this is a strict generalisation, not a change for them.)
   let P = 1;
   for (const b of builtAll) { const wt = weightOf(b.m); if (wt > 0) P = Math.max(P, b.minW / wt); }
-  const W = Math.round(barsPerRow * P + SIDE_MARGIN * 2 + CLEF_W);
+  const W = Math.round(rowWholes * P + SIDE_MARGIN * 2 + CLEF_W);
 
   // A "full" row carries barsPerRow whole-notes of music (= ROW_BEATS beats); that fills W.
   // Rows carrying less musical time (a short section, a partial tail, the 2/4 outro of a
   // 6/4 run) fill proportionally less and sit left-aligned, so columns align across rows.
-  const fullRowWeight = barsPerRow;
+  const fullRowWeight = rowWholes;
 
   // Rows that belong to the same SECTION go into one wrapper so print can keep them
   // together (`.section-group { break-inside: avoid }`): an 8-bar A section is two
@@ -3140,9 +3284,14 @@ function setPageStyle(orientation) {
   const label = s ? `${s.artist} — ${s.title}   ·   ` : '';
   const foot = cssQuote(label) + ' "page " counter(page) " / " counter(pages)';
   // `no_page_footer`: a one-page chart needs no "page 1 / 1".
-  const footBox = (s && s.no_page_footer) ? '' :
-    ' @bottom-center { content: ' + foot + '; font: bold 8pt Arial, sans-serif; color: #000;' +
-    ' vertical-align: top; }';
+  // score.print_footer === 'right' (WoM, 2026-12-29): quieter, bigger footer in the outer
+  // corner where you look when sorting sheets — "Title · Artist   N / M", 10.5 pt regular.
+  const rightFoot = s && s.print_footer === 'right';
+  const footBox = (s && s.no_page_footer) ? '' : rightFoot
+    ? ' @bottom-right { content: ' + cssQuote(s.title + ' · ' + s.artist + '  ') +
+      ' counter(page) " / " counter(pages); font: 10.5pt Georgia, serif; color: #000; vertical-align: top; }'
+    : ' @bottom-center { content: ' + foot + '; font: bold 8pt Arial, sans-serif; color: #000;' +
+      ' vertical-align: top; }';
   // Paper size: US Letter is the default; A4 for metric printers (gear → Print).
   const paper = (window.PlayerUI && PlayerUI.paper && PlayerUI.paper() === 'a4') ? 'A4' : 'letter';
   // Margins as tight as is physically printable so the 4 bars stretch edge-to-edge and
@@ -3153,8 +3302,10 @@ function setPageStyle(orientation) {
   // reserve 0.5in (the conventional safe bottom) and pin the footer to the TOP of that
   // band (vertical-align) so it sits ~0.5in up — clear of the hardware clip — while the
   // running footer (Artist — Title · page N / total) still lets a shuffled stack reorder.
+  // score.print_margin_in: wider L/R/top margins (printers can't image the outer ~0.2in).
+  const pm = (window.SCORE && window.SCORE.print_margin_in) || 0.1;
   el.textContent =
-    '@page { size: ' + paper + ' ' + orientation + '; margin: 0.1in 0.1in 0.5in 0.1in;' +
+    '@page { size: ' + paper + ' ' + orientation + '; margin: ' + pm + 'in ' + pm + 'in 0.5in ' + pm + 'in;' +
     footBox + ' }';
 }
 

@@ -480,8 +480,20 @@
     let applied = 0, missed = 0;
     for (const op of ov.ops) {
       if (!op || !op.type) continue;        // skip {_comment:…} annotation entries
+      // `score` sets score-level display flags (no_time_sig, row_beats, form, …).
+      if (op.type === 'score') { Object.assign(score, op.set || {}); applied++; continue; }
       const m = (score.measures || []).find(mm => mm.index === op.bar);
       if (!m) { console.warn('[overrides] no bar', op.bar); missed++; continue; }
+      // `bar` sets bar-level layout fields: marker (section label; also starts a new
+      // line), label, row_break, group_break, page_break, rest (visible whole-bar rest),
+      // multirest (N-bar rest drawn as one bar; the next N-1 bars get multirest_skip),
+      // cresc_bars (crescendo hairpin over N bars).
+      if (op.type === 'bar') {
+        for (const k of ['marker', 'label', 'row_break', 'group_break', 'page_break', 'rest',
+                         'multirest', 'multirest_skip', 'cresc_bars', 'hit', 'join_row']) if (k in op) m[k] = op[k];
+        applied++;
+        continue;
+      }
       const evs = (m.events || []).filter(ev => Math.abs(beatOf(m, ev) - op.beat) <= 1e-4);
 
       // `add` can land where no event exists yet — then it CREATES one (insert a hit
