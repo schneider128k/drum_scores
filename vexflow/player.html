@@ -331,7 +331,8 @@
 
     // Sound switcher: the score's own sound (YouTube song, or a backing track:
     // score.sound_label) plus its extra_sounds. Only shown when there are extras.
-    (function () {
+    // Global so the overrides file (loaded later, async) can add sounds and redraw it.
+    window.renderSoundSwitch = function () {
       var SCORE = window.SCORE;
       var host = document.getElementById('sound-switch');
       var extras = SCORE && SCORE.extra_sounds;
@@ -344,7 +345,8 @@
         return '<a class="isw' + (o.key === cur ? ' on' : '') + '" href="' + href +
                (o.key ? '&sound=' + encodeURIComponent(o.key) : '') + '">' + o.label + '</a>';
       }).join('');
-    })();
+    };
+    window.renderSoundSwitch();
   </script>
 </body>
 </html>

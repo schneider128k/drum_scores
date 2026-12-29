@@ -570,6 +570,13 @@
       const res = await fetch('overrides_' + id + '.json', { cache: 'no-store' });
       if (!res.ok) return;                 // 404 / no overlay → nothing to do
       applyOverrides(s, await res.json());
+      // Sounds added by the overlay (a score op setting extra_sounds): pick the one the
+      // URL asks for (?sound=<key>) and redraw the Sound switch.
+      if (s.extra_sounds && s.extra_sounds.length) {
+        const key = new URLSearchParams(location.search).get('sound');
+        s.extra_sounds.forEach(o => { if (o.key === key) s.audio = o.audio; });
+        if (window.renderSoundSwitch) window.renderSoundSwitch();
+      }
     } catch (_) { /* offline / file:// — skip silently */ }
   }
 
