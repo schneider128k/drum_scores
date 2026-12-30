@@ -22,7 +22,6 @@
         "title": "Wave of Mutilation"
     } },
     {"type": "score", "_comment": "GarageBand band export (gen_wom_band_midi.py --drums-loud), fixed 80 bpm, re-exported 2026-12-29 with the new count-in: clicks from 0 s, pickup (bar 1) at 5.25 s, bar 2 at 6.0 s. Points are pre-count_in (that op shifts them)", "set": {"extra_sounds": [{"key": "gb80", "label": "GarageBand band, 80 bpm", "audio": {"src": "../audio/wave_of_mutilation_gb_80_16093.mp3", "bpm": 80, "offset": 5.25, "points": [5.25, 6, 9, 12, 15, 18, 21, 24, 27, 30, 34.5, 39, 43.5, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 85.5, 90, 94.5, 97.5, 100.5, 103.5, 106.5, 109.5, 112.5, 115.5, 118.5, 121.5, 124.5, 127.5, 130.5, 133.5, 136.5, 139.5, 142.5, 145.5, 148.5, 151.5, 156, 160.5, 165, 168, 171, 174, 177, 181.5, 186, 190.5, 193.5, 196.5, 199.5, 202.5, 205.5, 208.5, 211.5]}}]}},
-    { "type": "bar", "bar": 13, "label": "Link" },
     { "type": "bar", "bar": 29, "marker": "Hits ×3" },
     { "type": "bar", "bar": 36, "page_break": true },
     { "type": "bar", "bar": 32, "marker": "Interlude" },
