@@ -2237,6 +2237,7 @@ function renderScore(score, container, opts) {
   else if (wantRoadmap) renderRoadmap(score, container);
   else renderDrumKey(score, container);
   if (!IS_TAB) renderPerformanceNotes(score, container);
+  if (!IS_TAB) renderPracticeGrids(score, container);
   // `print_no_form`: the road map shows on screen but not on paper (Satin Doll, 2026-12-12).
   if (!IS_TAB && score.form_at_end && !(print && score.print_no_form)) renderForm(score, container);
 }
@@ -2461,6 +2462,74 @@ function renderForm(score, container) {
     line.appendChild(lab);
     line.appendChild(txt);
     wrap.appendChild(line);
+  });
+  container.appendChild(wrap);
+}
+
+// Practice grids under the score (Back in Black riff, 2026-12-29): the 16th-note grid
+// he clicks into GarageBand. score.practice_grids = [{title, cols: [...16 labels],
+// rows: [[piece, "x..x"…16 chars]], lines: [text…]}]; "x" = hit. Plain text only.
+function renderPracticeGrids(score, container) {
+  const grids = score.practice_grids;
+  if (!grids || !grids.length) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'pgrids';
+  grids.forEach(g => {
+    const box = document.createElement('div');
+    box.className = 'pgrid';
+    const t = document.createElement('div');
+    t.className = 'pgrid-title';
+    t.textContent = g.title || '';
+    box.appendChild(t);
+    const table = document.createElement('table');
+    if ((g.cols || []).length > 16) table.className = 'wide';
+    // g.breaks = column indexes that start a new bar / ending (default: every 16).
+    const isBreak = i => i > 0 && (g.breaks ? g.breaks.includes(i) : i % 16 === 0);
+    if (g.groups) {             // header row naming column groups: [[label, span], …]
+      const gr = document.createElement('tr');
+      gr.appendChild(document.createElement('th'));
+      let col = 0;
+      g.groups.forEach(([label, span]) => {
+        const th = document.createElement('th');
+        th.colSpan = span;
+        th.textContent = label;
+        th.className = 'group' + (isBreak(col) ? ' bar' : ' beat');
+        gr.appendChild(th);
+        col += span;
+      });
+      table.appendChild(gr);
+    }
+    const head = document.createElement('tr');
+    head.appendChild(document.createElement('th'));
+    (g.cols || []).forEach((c, i) => {
+      const th = document.createElement('th');
+      th.textContent = c;
+      if (i % 4 === 0) th.className = isBreak(i) ? 'beat bar' : 'beat';
+      head.appendChild(th);
+    });
+    table.appendChild(head);
+    (g.rows || []).forEach(([piece, hits]) => {
+      const tr = document.createElement('tr');
+      const td0 = document.createElement('td');
+      td0.className = 'piece';
+      td0.textContent = piece;
+      tr.appendChild(td0);
+      for (let i = 0; i < (g.cols || []).length; i++) {
+        const td = document.createElement('td');
+        if (i % 4 === 0) td.className = isBreak(i) ? 'beat bar' : 'beat';
+        if (hits[i] === 'x') td.textContent = '\u25CF';
+        tr.appendChild(td);
+      }
+      table.appendChild(tr);
+    });
+    box.appendChild(table);
+    (g.lines || []).forEach(ln => {
+      const d = document.createElement('div');
+      d.className = 'pgrid-line';
+      d.textContent = ln;
+      box.appendChild(d);
+    });
+    wrap.appendChild(box);
   });
   container.appendChild(wrap);
 }

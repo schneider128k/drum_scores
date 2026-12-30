@@ -12,6 +12,18 @@ window.SONGS = [
     "lyrics": true
   },
   {
+    "id": "9000012_1",
+    "song_id": 9000012,
+    "part_id": 1,
+    "instrument": "drums",
+    "artist": "AC/DC",
+    "title": "Back in Black (with fills)",
+    "name": "Drums | Phil Rudd groove + \"Fill Er Up!\" fills 1-11",
+    "lyrics": false,
+    "version_of": "1024_6",
+    "version": "With fills"
+  },
+  {
     "id": "289_6",
     "song_id": 289,
     "part_id": 6,

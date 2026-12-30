@@ -136,6 +136,19 @@
     .perfnotes-title { font-size: 13px; font-weight: 700; color: #555; letter-spacing: .02em; margin: 0 0 6px 2px; }
     .perfnotes-lead { font-size: 13px; font-weight: 600; color: #333; line-height: 1.5; margin: 0 0 3px 2px; }
     .perfnotes-line { font-size: 13px; color: #444; line-height: 1.5; margin: 0 0 3px 2px; }
+    .pgrids { margin: 18px 0 0; padding-left: 12px; font-family: Georgia, serif; color: #111; }
+    .pgrid { break-inside: avoid; page-break-inside: avoid; margin: 0 28px 8px 0; display: inline-block; vertical-align: top; width: min-content; }
+    .pgrid-title { font-size: 14px; font-weight: 700; margin: 0 0 4px; }
+    .pgrid table { border-collapse: collapse; font-size: 12px; }
+    .pgrid th, .pgrid td { border: 1px solid #999; width: 26px; min-width: 22px; height: 18px; text-align: center; padding: 0; }
+    .pgrid th { font-weight: 600; background: #f0f0f0; }
+    .pgrid .beat { border-left: 2px solid #111; }
+    .pgrid table.wide th, .pgrid table.wide td { width: 19px; min-width: 19px; }
+    .pgrid th.group { font-size: 11px; font-weight: 700; background: #fff; }
+    .pgrid .bar { border-left: 3px double #111; }
+    .pgrid td.piece { width: auto; min-width: 0; text-align: left; padding: 0 5px 0 3px; font-weight: 600; white-space: nowrap; }
+    .pgrid-line { font-size: 12.5px; line-height: 1.45; margin: 3px 0 0; }
+    @media print { .pgrids { margin-top: 8px; } .pgrid { margin-bottom: 2px; } .pgrid-title { font-size: 13px; margin-bottom: 2px; } .pgrid th, .pgrid td { height: 14px; font-size: 11px; width: 19px; min-width: 19px; } .pgrid-line { font-size: 11.5px; line-height: 1.3; margin-top: 2px; } }
     @media print { .perfnotes { break-inside: avoid; page-break-inside: avoid; } .perfnotes.screen-only { display: none; } }
     .formbox { margin: 8px auto 18px; max-width: 760px; border: 1.5px solid #333; border-radius: 8px; padding: 10px 14px 8px; background: #fff; }
     .formbox-title { font-size: 12px; font-weight: 700; color: #555; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 6px; }
