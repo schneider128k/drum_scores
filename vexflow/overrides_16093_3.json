@@ -22,7 +22,6 @@
         "title": "Wave of Mutilation"
     } },
     {"type": "score", "_comment": "GarageBand band export (gen_wom_band_midi.py --drums-loud), fixed 80 bpm; 2-bar count-in = 6 s", "set": {"extra_sounds": [{"key": "gb80", "label": "GarageBand band, 80 bpm", "audio": {"src": "../audio/wave_of_mutilation_gb_80_16093.mp3", "offset": 6.0, "points": [6.0, 6.75, 9.75, 12.75, 15.75, 18.75, 21.75, 24.75, 27.75, 30.75, 35.25, 39.75, 44.25, 45.75, 48.75, 51.75, 54.75, 57.75, 60.75, 63.75, 66.75, 69.75, 72.75, 75.75, 78.75, 81.75, 86.25, 90.75, 95.25, 98.25, 101.25, 104.25, 107.25, 110.25, 113.25, 116.25, 119.25, 122.25, 125.25, 128.25, 131.25, 134.25, 137.25, 140.25, 143.25, 146.25, 149.25, 152.25, 156.75, 161.25, 165.75, 168.75, 171.75, 174.75, 177.75, 182.25, 186.75, 191.25, 194.25, 197.25, 200.25, 203.25, 206.25, 209.25, 212.25]}}]}},
-    { "type": "bar", "bar": 1,  "label": "Pickup" },
     { "type": "bar", "bar": 13, "label": "Link", "row_break": true },
     { "type": "bar", "bar": 29, "marker": "Hits ×3" },
     { "type": "bar", "bar": 36, "page_break": true },
@@ -80,6 +79,9 @@
     { "type": "set", "bar": 47, "beat": 4,    "pieces": ["highfloortom"] },
     { "type": "set", "bar": 47, "beat": 4.25, "pieces": ["bassdrum"],     "comment": "last kick of cell 3" },
     { "type": "set", "bar": 47, "beat": 4.5,  "pieces": ["acousticsnare"], "comment": "stop: snare" },
-    { "type": "set", "bar": 47, "beat": 4.75, "pieces": ["acousticsnare"], "comment": "stop: snare" }
+    { "type": "set", "bar": 47, "beat": 4.75, "pieces": ["acousticsnare"], "comment": "stop: snare" },
+
+    { "type": "count_in", "label": "Count-in and pickup", "piece": "sidestick", "no_number": true,
+      "_comment": "LAST op (bar ops use original indices). Same count-in as the GarageBand MIDI: cross stick 1 2 3 4 | 1 2 3 4, pickup snares on the 4 + / 4 a. 2026-12-29" }
   ]
 }

@@ -472,6 +472,70 @@
   }
   const makeEvent = (measure, beat, piece, op) => makeEventAt(measure, beat, [makeNote(piece, op)], op);
 
+  // `count_in` op (2026-12-29, Wave of Mutilation): show the GarageBand count-in on the
+  // chart. Prepends one 4/4 bar of quarter clicks (op.piece, default sidestick) and widens
+  // a short pickup bar 1 to a full 4/4 bar: clicks on 1 2 3 …, the pickup's notes keep
+  // their place at the END of the bar (pickup on the 4 +). The new bar gets index 0 and
+  // op.label; every later position shifts, and so do the sync points of the YouTube
+  // candidates, score.audio and extra_sounds (two new leading anchors, one beat taken
+  // from the pickup's anchor pair). Put it LAST in ops: bar ops address original indices.
+  function addCountIn(score, op) {
+    const ms = score.measures || [];
+    const p = ms[0];
+    if (!p || ms.some(m => m.index === 0)) { console.warn('[overrides] count_in: no bar 1 or already added'); return false; }
+    const W = (f) => f[0] / f[1];
+    const D = W(p.duration);                         // pickup length, whole notes (1/4)
+    if (D >= 1) { console.warn('[overrides] count_in: bar 1 is not a pickup'); return false; }
+    const piece = op.piece || 'sidestick';
+    const shift = 2 - D;                             // count-in bar + the pickup's new front
+    const fr = (x) => _frac(x);
+    const shiftPos = (pos) => fr(W(pos) + shift);
+    for (const m of ms) {
+      for (const ev of m.events || []) ev.position = shiftPos(ev.position);
+      m.position = m === p ? [1, 1] : shiftPos(m.position);
+    }
+    // No accent marks: in print the big section label covers them (beat 1 is louder in the MIDI only).
+    const click = (pos) => ({
+      position: fr(pos), duration: [1, 4], notes: [makeNote(piece, {})],
+      grace: false, tuplet_group: null, tuplet_n: null, tuplet_m: null, dots: 0, text: null,
+    });
+    // Pickup bar: clicks on every beat before the pickup notes, and on the pickup's own
+    // first beat when that beat is a rest (WoM: rest, then snare on + and a).
+    const nFront = Math.round((1 - D) * 4);
+    const front = [];
+    for (let b = 0; b < nFront; b++) front.push(click(1 + b / 4));
+    const first = (p.events || []).find(ev => Math.abs(W(ev.position) - (2 - D)) < 1e-6);
+    if (first && !(first.notes || []).length) first.notes = [makeNote(piece, {})];
+    else if (!first) front.push(click(2 - D));
+    p.events = front.concat(p.events || []);
+    p.time_sig = [4, 4]; p.duration = [1, 1];
+    if (op.clear_label) p.label = null;
+    const ci = { index: 0, number: '', time_sig: [4, 4], position: [0, 1], duration: [1, 1],
+                 marker: null, anacrusis: null, label: op.label || 'Count-in',
+                 events: [0, 1, 2, 3].map(b => click(b / 4)) };
+    if (op.no_number) p.number = '';
+    ms.unshift(ci);
+    // Timing: per-measure anchors gain two leading entries, 1 beat = the pickup's anchor
+    // gap / its beats. offset (position 0) moves to the new first anchor.
+    const fixPts = (o, offKey) => {
+      if (!o || !Array.isArray(o.points) || o.points.length < 2 || o.order) return;
+      const P = o.points, beat = (P[1] - P[0]) / (D * 4);
+      const c0 = P[0] - (8 - D * 4) * beat, c1 = P[0] - (4 - D * 4) * beat;
+      o.points = [c0, c1].concat(P.slice(1));
+      o[offKey] = (Number(o[offKey]) || 0) - (8 - D * 4) * beat;
+    };
+    // YouTube: the chosen candidate's offset lives on the score (youtube_offset).
+    (score.youtube_candidates || []).forEach(c => {
+      const before = c.points && c.points[0];
+      fixPts(c, '_offset');
+      if (c.video_id === score.youtube_id && before != null && c.points[0] !== before)
+        score.youtube_offset = (Number(score.youtube_offset) || 0) + (c.points[0] - before);
+    });
+    if (score.audio) fixPts(score.audio, 'offset');
+    (score.extra_sounds || []).forEach(s => { if (s.audio && s.audio !== score.audio) fixPts(s.audio, 'offset'); });
+    return true;
+  }
+
   // Mutate `score` in place by the overlay's ops. Unmatched ops warn (re-import safety:
   // if Songsterr's tab shifts and an anchor is gone, you find out instead of it silently
   // doing nothing). Returns { applied, missed }.
@@ -482,6 +546,7 @@
       if (!op || !op.type) continue;        // skip {_comment:…} annotation entries
       // `score` sets score-level display flags (no_time_sig, row_beats, form, …).
       if (op.type === 'score') { Object.assign(score, op.set || {}); applied++; continue; }
+      if (op.type === 'count_in') { if (addCountIn(score, op)) applied++; else missed++; continue; }
       const m = (score.measures || []).find(mm => mm.index === op.bar);
       if (!m) { console.warn('[overrides] no bar', op.bar); missed++; continue; }
       // `bar` sets bar-level layout fields: marker (section label; also starts a new
