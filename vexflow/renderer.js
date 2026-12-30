@@ -3417,7 +3417,8 @@ function boot() {
     if (score.audio) {
       initAudio(score.audio);
       const tc = (score.tempo_changes || [])[0];
-      if (tc && tc.bpm && !score.audio.video) setupBpmSteps(tc.bpm);   // the video can't follow fine speed steps
+      const bpm0 = score.audio.bpm || (tc && tc.bpm);   // audio.bpm: a GarageBand export at its own tempo
+      if (bpm0 && !score.audio.video) setupBpmSteps(bpm0);   // the video can't follow fine speed steps
     }
     else initYt(score.youtube_id);
     startBarLoop();
