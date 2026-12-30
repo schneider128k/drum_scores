@@ -471,7 +471,10 @@ function buildMeasureTickables(measure, vopt) {
   for (const t of tokens) {
     let n;
     if (t.type === 'rest') {
-      n = new VF.StaveNote({ keys: ['b/4'], duration: t.dur + 'r' });
+      // `dots` in the struct: VexFlow only counts a dot's ticks when given at construction
+      // (Dot.buildAndAttach is visual only). Without it a dotted rest was short and every
+      // later note of the voice slid earlier (WoM bar 47 feet line, 2026-12-29).
+      n = new VF.StaveNote({ keys: ['b/4'], duration: t.dur + 'r', dots: t.dots || 0 });
       for (let k = 0; k < t.dots; k++) VF.Dot.buildAndAttach([n], { all: true });
       n.__accent = 0;
       if (vopt && vopt.hideRests) n.setStyle({ fillStyle: 'transparent', strokeStyle: 'transparent' });
@@ -487,7 +490,7 @@ function buildMeasureTickables(measure, vopt) {
       // cymbal line — e.g. a tom on "+ of 4" answering the ride on 4.
       const hasCymbal = t.notes.some(dn => (DRUM_MAP[dn.lily] || {}).voice === 1 || dn.stem_up);
       const stemDir = (vopt && vopt.stem) ? vopt.stem : ((SPLIT_STEMS && hasCymbal) ? 1 : -1);
-      n = new VF.StaveNote({ keys, duration: t.dur, stem_direction: stemDir });
+      n = new VF.StaveNote({ keys, duration: t.dur, dots: t.dots || 0, stem_direction: stemDir });
       n.__stemUp = stemDir === 1;
       for (let k = 0; k < t.dots; k++) VF.Dot.buildAndAttach([n], { all: true });
 
@@ -674,7 +677,7 @@ function buildTabMeasureTickables(measure) {
       // note VALUE reads at a glance — the Songsterr look. Beamed runs replace the
       // flags with beams (renderRow). draw_dots shows the augmentation dot.
       const positions = tabPositions(t.notes);
-      n = new VF.TabNote({ positions, duration: t.dur }, true);
+      n = new VF.TabNote({ positions, duration: t.dur, dots: t.dots || 0 }, true);
       if (n.render_options) { n.render_options.draw_stem = true; n.render_options.draw_dots = true; }
       if (n.setStemDirection) n.setStemDirection(-1);   // stem hangs BELOW the tab
       for (let k = 0; k < t.dots; k++) VF.Dot.buildAndAttach([n], { all: true });
@@ -1325,6 +1328,36 @@ function allocateWidths(weights, floors, target, cap) {
 // cursor anchors (read after draw) all follow. Composed with duration-weighted
 // bar widths, this makes the cursor's pixel velocity constant within a steady
 // bar — the spatial half of "smooth".
+// Feet-down bars: the hands are spaced LAST, which moves the shared tick contexts but
+// leaves a feet-only onset (a kick on "e"/"a" with no hand note) wherever the feet pass
+// (or VexFlow) put it, often under the wrong hand note (WoM bar 47 busy fill,
+// 2026-12-29). Place every feet-only context by its onset, linearly between the
+// surrounding hands contexts (the bar end past the last one).
+function alignSecondVoice(voice, voice2, usable) {
+  const onsets = (v) => {
+    const out = []; let acc = 0;
+    for (const t of v.getTickables()) {
+      out.push({ o: acc, tc: t.getTickContext && t.getTickContext() });
+      try { acc += t.getTicks().value(); } catch (_) {}
+    }
+    return { out, total: acc };
+  };
+  const H = onsets(voice), F = onsets(voice2);
+  const hands = H.out.filter(h => h.tc).map(h => ({ o: h.o, x: h.tc.getX(), tc: h.tc }));
+  if (!hands.length) return;
+  const shared = new Set(hands.map(h => h.tc));
+  const endO = Math.max(H.total, F.total);
+  for (const f of F.out) {
+    if (!f.tc || shared.has(f.tc) || !f.tc.setX) continue;
+    let prev = null, next = null;
+    for (const h of hands) { if (h.o <= f.o) prev = h; else { next = h; break; } }
+    if (!prev) continue;
+    const nx = next ? next.x : usable - 4, no = next ? next.o : endO;
+    if (no <= prev.o) continue;
+    f.tc.setX(prev.x + (f.o - prev.o) / (no - prev.o) * (nx - prev.x));
+  }
+}
+
 function applyProportionalSpacing(voice, usable, strictMap) {
   const ticks = voice.getTickables();
   // Returns how far (px) the placed notes ended up from their proportional onset
@@ -1713,6 +1746,7 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
       if (voice2 && isFinite(m.__spacingDev)) {
         applyProportionalSpacing(voice2, noteArea - 6, smap);
         m.__spacingDev = applyProportionalSpacing(voice, noteArea - 6, smap);
+        if (isFinite(m.__spacingDev)) alignSecondVoice(voice, voice2, noteArea - 6);
       }
     } catch (e) { console.warn('format failed m', m.index, e); }
 
