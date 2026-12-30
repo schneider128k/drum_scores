@@ -2005,8 +2005,11 @@ function renderScore(score, container, opts) {
   NO_BAR_NUMBERS = !!score.no_bar_numbers || (IS_PRINT && !!score.print_no_bar_numbers);
   // Up-stem beams share the space above the staff, so the accent band and the
   // number/label line both move up out of their way (see SPLIT_ACCENT_RISE).
-  ACCENT_Y_RISE = (SPLIT_STEMS || FEET_DOWN) ? SPLIT_ACCENT_RISE : ACCENT_RISE;
-  LABEL_Y_RISE = ((SPLIT_STEMS || FEET_DOWN) ? SPLIT_LABEL_RISE : SECTION_RISE) - (print ? PRINT_LABEL_DROP : 0);
+  // Feet-down beams sit FEET_BEAM_RISE - BEAM_RISE higher, so both bands lift by that too
+  // (else a label touches an open hi-hat circle over the beam — WoM "Link", 2026-12-29).
+  const feetLift = FEET_DOWN ? FEET_BEAM_RISE - BEAM_RISE : 0;
+  ACCENT_Y_RISE = ((SPLIT_STEMS || FEET_DOWN) ? SPLIT_ACCENT_RISE : ACCENT_RISE) + feetLift;
+  LABEL_Y_RISE = ((SPLIT_STEMS || FEET_DOWN) ? SPLIT_LABEL_RISE : SECTION_RISE) + feetLift - (print ? PRINT_LABEL_DROP : 0);
   HAS_LYRIC2 = (score.lyrics || []).some(l => l.line === 1);
   TUNING = score.tuning || null;
   NUM_LINES = (IS_TAB && TUNING && TUNING.length) ? TUNING.length : (IS_TAB ? 6 : 5);
