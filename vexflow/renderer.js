@@ -477,7 +477,9 @@ function buildMeasureTickables(measure, vopt) {
       if (vopt && vopt.hideRests) n.setStyle({ fillStyle: 'transparent', strokeStyle: 'transparent' });
     } else {
       const chord = chordFromNotes(t.notes);
-      const keys = chord.map(c => c.key);
+      // Open hi-hat: plain ✕ head + a small circle above (drawOpenMarks) — the drum-book
+      // standard; the old ⊗ head was easy to miss in print (Pawel, 2026-12-29).
+      const keys = chord.map(c => c.dn.lily === 'openhihat' ? c.key.replace('/x3', '/x2') : c.key);
       // Stem direction. Single-voice default: always down. In split-stem (jazz)
       // mode an event goes stem-up if it carries ANY cymbal-voice piece, so the
       // ride line floats above and the kit hangs below.
@@ -498,6 +500,7 @@ function buildMeasureTickables(measure, vopt) {
         if (c.dn.accent > maxAccent) maxAccent = c.dn.accent;
       });
       n.__accent = maxAccent;
+      n.__open = t.notes.some(dn => dn.lily === 'openhihat');
       // Buzz roll: a note flagged `buzz` gets a "z" through its stem (drawBuzzMarks).
       n.__buzz = t.notes.some(dn => dn.buzz);
       // Single-stroke roll: a note flagged `roll` gets three tremolo slashes on its stem.
@@ -861,6 +864,30 @@ function drawAccentBand(ctx, stave, notes) {
   for (const n of notes) {
     if (!n.__accent || (n.isRest && n.isRest())) continue;
     ctx.fillText(n.__accent === 2 ? '^' : '>', n.getNoteHeadBeginX(), y);
+  }
+  ctx.restore();
+}
+
+// Open hi-hat circle: just above the stem tip / beam for an up stem, else above the
+// highest notehead. Drawn after the notes so stem extents are known.
+function drawOpenMarks(ctx, notes) {
+  ctx.save();
+  ctx.setStrokeStyle(NOTE_COLOR);
+  for (const n of notes) {
+    if (!n.__open || (n.isRest && n.isRest())) continue;
+    try {
+      // Sized from the notehead, so it grows with the print glyph scale.
+      const gw = n.getGlyphWidth();
+      const r = Math.max(3.6, gw * 0.36);
+      ctx.setLineWidth(Math.max(1.6, r * 0.42));
+      const x = n.getNoteHeadBeginX() + gw / 2;
+      const headTop = Math.min(...n.getYs());
+      let y = headTop - r - 7;
+      if (n.__stemUp && n.getStemExtents) y = Math.min(y, n.getStemExtents().topY - r - 4);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 2 * Math.PI, false);
+      ctx.stroke();
+    } catch (_) { /* no Y-values */ }
   }
   ctx.restore();
 }
@@ -1870,6 +1897,7 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     }
     drawAccentBand(ctx, stave, notes);
     drawBuzzMarks(ctx, allNotes);
+    drawOpenMarks(ctx, allNotes);
 
     // Tuplet brackets / "3" — drawn last because they read the notes' rendered
     // Y positions (set by voice.draw). Grey to match the section labels.
@@ -2339,7 +2367,9 @@ function renderDrumKey(score, container) {
       });
       stave.setStyle({ strokeStyle: STAVE_COLOR, fillStyle: STAVE_COLOR, lineWidth: STAVE_LINE_WIDTH });
       stave.setContext(ctx).draw();
-      const note = new VF.StaveNote({ keys: [ent.key], duration: 'q', stem_direction: -1 });
+      const isOpen = ent.key === DRUM_MAP.openhihat.key && !ent.flam;
+      const note = new VF.StaveNote({ keys: [isOpen ? ent.key.replace('/x3', '/x2') : ent.key], duration: 'q', stem_direction: -1 });
+      note.__open = isOpen;
       if (ent.flam) {
         // Mirror the score's flam: one small grace notehead, stem up, before the hit.
         const g = new VF.GraceNote({ keys: [ent.key], duration: '8', slash: false, stem_direction: 1 });
@@ -2347,6 +2377,7 @@ function renderDrumKey(score, container) {
         note.addModifier(new VF.GraceNoteGroup([g], false), 0);
       }
       VF.Formatter.FormatAndDraw(ctx, stave, [note]);
+      if (isOpen) drawOpenMarks(ctx, [note]);
     } catch (e) {
       art.textContent = '?';
       console.error('drumkey', ent, e);
