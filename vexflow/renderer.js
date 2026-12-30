@@ -768,6 +768,10 @@ const BEAM_DROP = 35;        // px below the bottom staff line for the flat beam
 const PRINT_BEAM_DROP = 26;
 const beamDrop = () => (IS_PRINT ? PRINT_BEAM_DROP : BEAM_DROP);
 const BEAM_RISE = 30;        // px above the top staff line for the split-stem cymbal beam
+// Feet-down hands beams: VexFlow lifts a hi-hat group's beam to its stem tips (head in the
+// space above the staff + 35 px default stem ≈ 40 px), so snare/tom groups and lone stems
+// on the 30 px line sat visibly lower. 40 puts every hands beam/stem on the hi-hat height.
+const FEET_BEAM_RISE = 40;
 const SECTION_RISE = 42;     // px above the top staff line for the section label
 // Under `split_stems` the cymbal voice stems and beams UP, into exactly the band the
 // accents live in — a ">" then lands on a beam or a flag and the two smear together.
@@ -1759,7 +1763,7 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     // Split-stem mode needs a second beam line above the staff for the cymbal voice.
     const beamOptsUp = {
       stem_direction: 1, beam_rests: false, flat_beams: true,
-      flat_beam_offset: stave.getYForLine(0) - BEAM_RISE,
+      flat_beam_offset: stave.getYForLine(0) - (FEET_DOWN ? FEET_BEAM_RISE : BEAM_RISE),
     };
     // Beam a run of same-direction notes with the matching options. In split-stem
     // mode a bar alternates between voices (ride ... then a snare fill), so beam
@@ -1836,7 +1840,7 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     // same line so every stem bottoms out uniformly — the Songsterr look, and
     // the fix for the "stem that doesn't connect" report.
     const yFlat = stave.getYForLine(4) + beamDrop();
-    const yFlatUp = stave.getYForLine(0) - BEAM_RISE;
+    const yFlatUp = stave.getYForLine(0) - (FEET_DOWN ? FEET_BEAM_RISE : BEAM_RISE);
     for (const n of allNotes) {
       if ((n.isRest && n.isRest()) || (n.hasBeam && n.hasBeam()) || !n.setStemLength) continue;
       try {
