@@ -1208,7 +1208,9 @@ function buildMeasure(m, lyrics) {
     const f = buildMeasureTickables(m, FEET_VOICE);
     if (f.tickables.some(n => !(n.isRest && n.isRest()))) {
       notes2 = f.tickables;
-      tupletSpecs = tupletSpecs.concat(f.tuplets);
+      // Feet tuplets keep the feet's triplet timing but are NOT drawn: the hands' bracket
+      // already shows the "3" (else a second "3" prints — jazz triplet run, 2026-12-30).
+      tupletSpecs = tupletSpecs.concat(f.tuplets.map(t => Object.assign({}, t, { silent: true })));
       // A bar with feet only still needs a (silent) hands voice to carry the bar.
       if (!notes.length) notes = buildMeasureTickables(Object.assign({}, m, { blank: true })).tickables;
     }
@@ -1221,10 +1223,12 @@ function buildMeasure(m, lyrics) {
     attachLyrics(notes, m, lyrics);
     for (const t of tupletSpecs) {
       try {
-        tuplets.push(new VF.Tuplet(t.notes, {
+        const tp = new VF.Tuplet(t.notes, {
           num_notes: t.num_notes, notes_occupied: t.notes_occupied,
           bracketed: t.bracketed, ratioed: false, location: VF.Tuplet.LOCATION_TOP,
-        }));
+        });
+        if (t.silent) tp.__silent = true;
+        tuplets.push(tp);
       } catch (e) { console.warn('tuplet failed m', m.index, e); }
     }
     voice = new VF.Voice({ num_beats: m.time_sig[0], beat_value: m.time_sig[1] });
@@ -1940,6 +1944,7 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
       ctx.setFillStyle(SECTION_COLOR);
       ctx.setStrokeStyle(SECTION_COLOR);
       for (const tp of tuplets) {
+        if (tp.__silent) continue;
         try { tp.setContext(ctx).draw(); } catch (e) { console.warn('tuplet draw m', m.index, e); }
       }
       ctx.restore();
@@ -2207,6 +2212,10 @@ function renderScore(score, container, opts) {
     // `group_break`: start a new page-break unit without a label (an 8-bar phrase
     // inside a long section, so a 16-bar section may turn the page at its middle).
     if (!group || rowBuilt[0].m.marker || rowBuilt[0].m.group_break) newGroup();
+    // bar `print_gap_before` (px): extra air above this row on paper, e.g. where a new
+    // family of fills starts (Fill Er Up! practice, 2026-12-30).
+    if (print && rowBuilt[0].m.print_gap_before && group.childElementCount === 0 && group.previousSibling)
+      group.style.marginTop = rowBuilt[0].m.print_gap_before + 'px';
     // `page_break`: this row starts a new printed page (e.g. the whole B + tag on page 2).
     if (rowBuilt[0].m.page_break && group.childElementCount === 0) group.style.breakBefore = 'page';
     const rowDiv = document.createElement('div');

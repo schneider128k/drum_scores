@@ -542,6 +542,46 @@ window.SONGS = [
     "lyrics": false
   },
   {
+    "id": "9000013_1",
+    "song_id": 9000013,
+    "part_id": 1,
+    "instrument": "drums",
+    "artist": "Practice",
+    "title": "Fill Er Up! Fills 1-7b",
+    "name": "Drums | Fills 1-7b: 3 bars groove + fill  ·  % = the groove again, no crash",
+    "lyrics": false
+  },
+  {
+    "id": "9000013_2",
+    "song_id": 9000013,
+    "part_id": 2,
+    "instrument": "drums",
+    "artist": "Practice",
+    "title": "Fill Er Up! Fills 8-11",
+    "name": "Drums | Fills 8-11: 3 bars groove + fill  ·  % = the groove again, no crash",
+    "lyrics": false
+  },
+  {
+    "id": "9000014_1",
+    "song_id": 9000014,
+    "part_id": 1,
+    "instrument": "drums",
+    "artist": "Practice",
+    "title": "Jazz fills Part 1: crash + kick on 4+ (beat 1 empty), triplet run",
+    "name": "Drums | swing groove + fill · 8ths are swung · % = the groove again",
+    "lyrics": false
+  },
+  {
+    "id": "9000014_2",
+    "song_id": 9000014,
+    "part_id": 2,
+    "instrument": "drums",
+    "artist": "Practice",
+    "title": "Jazz fills Part 2: kick on 4+, crash + kick on 1, buzz",
+    "name": "Drums | swing groove + fill · 8ths are swung · % = the groove again",
+    "lyrics": false
+  },
+  {
     "id": "371_6",
     "song_id": 371,
     "part_id": 6,
