@@ -652,6 +652,16 @@ window.SONGS = [
     "lyrics": false
   },
   {
+    "id": "9000016_1",
+    "song_id": 9000016,
+    "part_id": 1,
+    "instrument": "drums",
+    "artist": "Rock fills Part 2",
+    "title": "Open hi-hat fills 8-11 in the chord loop",
+    "name": "Drums | Play each line 4 times.  % = the groove again, without the crash.",
+    "lyrics": false
+  },
+  {
     "id": "287_6",
     "song_id": 287,
     "part_id": 6,
