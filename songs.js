@@ -652,6 +652,16 @@ window.SONGS = [
     "lyrics": false
   },
   {
+    "id": "9000016_2",
+    "song_id": 9000016,
+    "part_id": 2,
+    "instrument": "drums",
+    "artist": "Rock fills Part 2",
+    "title": "Eye of the Tiger: one fill per section",
+    "name": "Drums | Four on the floor.  % = the groove again, without the crash.  Every 4th bar: the fill of the section.",
+    "lyrics": false
+  },
+  {
     "id": "9000016_1",
     "song_id": 9000016,
     "part_id": 1,

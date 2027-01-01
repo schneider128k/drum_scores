@@ -2001,6 +2001,18 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
         stave.getYForLine(BOTTOM_LINE) + beamDrop() + 32);
       ctx.restore();
     }
+    // Event `name` ("High tom"): a short name on the label line, starting right above that hit.
+    for (const ev of (m.events || [])) {
+      if (!ev.name) continue;
+      const at = frac(ev.position) - frac(m.position);
+      const n = allNotes.find(k => k.__posf != null && !(k.isRest && k.isRest()) && Math.abs(k.__posf - at) < 1e-6);
+      if (!n) continue;
+      ctx.save();
+      ctx.setFont(...SECTION_FONT);
+      ctx.setFillStyle(SECTION_COLOR);
+      ctx.fillText(ev.name, n.getNoteHeadBeginX(), stave.getYForLine(0) - LABEL_Y_RISE);
+      ctx.restore();
+    }
     drawAccentBand(ctx, stave, notes);
     drawBuzzMarks(ctx, allNotes);
     drawOpenMarks(ctx, allNotes);
@@ -2563,12 +2575,13 @@ function renderForm(score, container) {
 
 // Practice grids under the score (Back in Black riff, 2026-12-29): the 16th-note grid
 // he clicks into GarageBand. score.practice_grids = [{title, cols: [...16 labels],
-// rows: [[piece, "x..x"…16 chars]], lines: [text…]}]; "x" = hit. Plain text only.
+// rows: [[piece, "x..x"…16 chars]], lines: [text…]}]; "x" = hit, "o" = open circle (one row
+// per BAR, two kinds of hits). score.grids_page: on their own printed page, larger. Plain text only.
 function renderPracticeGrids(score, container) {
   const grids = score.practice_grids;
   if (!grids || !grids.length) return;
   const wrap = document.createElement('div');
-  wrap.className = 'pgrids';
+  wrap.className = 'pgrids' + (score.grids_page ? ' own-page' : '');
   grids.forEach(g => {
     const box = document.createElement('div');
     box.className = 'pgrid' + (g.big ? ' big' : '');
@@ -2613,6 +2626,7 @@ function renderPracticeGrids(score, container) {
         const td = document.createElement('td');
         if (i % 4 === 0) td.className = isBreak(i) ? 'beat bar' : 'beat';
         if (hits[i] === 'x') td.textContent = '\u25CF';
+        else if (hits[i] === 'o') td.textContent = '\u25CB';
         tr.appendChild(td);
       }
       table.appendChild(tr);
