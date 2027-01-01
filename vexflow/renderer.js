@@ -81,8 +81,10 @@ const STRICT_GAP = 20;            // closest onsets: ~a notehead plus a small ga
 // STRICT_LEAD px right of its bar line, and the bar's time spans the full stave width.
 // Bars are equal width, so the cursor (anchored only at those beat-1 points) moves at
 // one constant speed, and each note is placed on that same line.
+const TIME_TRUE_LEAD = 26;       // first note of a `time_true` bar: px right of its bar line
 const STRICT_LEAD = 12;          // score.no_clef: drop the percussion clef (and its reserved width)
 let NO_TIME_SIG = false;      // score.no_time_sig: don't print the meter (e.g. 4/4 on a one-page gig chart)
+let CHORD_BAND = 0;            // px between the label line and the staff for bar chord names (`chord`)
 let NO_BAR_NUMBERS = false;   // score.no_bar_numbers: print no measure numbers (less clutter on a gig chart)
 let TUNING = null;            // MIDI numbers high→low (tab only)
 let NUM_LINES = 5;            // tab stave line count = TUNING.length
@@ -474,10 +476,14 @@ function buildMeasureTickables(measure, vopt) {
       // `dots` in the struct: VexFlow only counts a dot's ticks when given at construction
       // (Dot.buildAndAttach is visual only). Without it a dotted rest was short and every
       // later note of the voice slid earlier (WoM bar 47 feet line, 2026-12-29).
-      n = new VF.StaveNote({ keys: ['b/4'], duration: t.dur + 'r', dots: t.dots || 0 });
+      // score.print_rest_glyph: rests grown with the taller print staff (VexFlow's default
+      // size looks skinny there).
+      const rg = IS_PRINT && window.SCORE && window.SCORE.print_rest_glyph;
+      n = new VF.StaveNote(Object.assign({ keys: ['b/4'], duration: t.dur + 'r', dots: t.dots || 0 },
+        rg ? { glyph_font_scale: rg } : {}));
       for (let k = 0; k < t.dots; k++) VF.Dot.buildAndAttach([n], { all: true });
       n.__accent = 0;
-      if (vopt && vopt.hideRests) n.setStyle({ fillStyle: 'transparent', strokeStyle: 'transparent' });
+      if ((vopt && vopt.hideRests) || measure.fill_slot) n.setStyle({ fillStyle: 'transparent', strokeStyle: 'transparent' });
     } else {
       const chord = chordFromNotes(t.notes);
       // Open hi-hat: plain ✕ head + a small circle above (drawOpenMarks) — the drum-book
@@ -1633,6 +1639,15 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
       ctx.restore();
     }
 
+    // Chord name over the bar (practice loops with a band: Rock fills, 2027-01-01).
+    if (CHORD_BAND && m.chord) {
+      ctx.save();
+      ctx.setFont('Arial', 20, 'bold');
+      ctx.setFillStyle(NOTE_COLOR);
+      ctx.fillText(m.chord, stave.getNoteStartX(), stave.getYForLine(0) - LABEL_Y_RISE + CHORD_BAND);
+      ctx.restore();
+    }
+
     // Time signature — ALWAYS drawn above the staff, never in it (consistent placement,
     // and an in-staff time sig would reserve note-area width, distorting the duration-
     // proportional spacing and bumping the cursor). The bar WIDTH already encodes the
@@ -1740,7 +1755,12 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
     try {
       const vs = voice2 ? [voice, voice2] : [voice];
       new VF.Formatter().joinVoices(vs).format(vs, noteArea - 6);
-      const smap = STRICT
+      // Bar `time_true`: notes and rests sit exactly where they sound inside the bar, so
+      // "2 e" is close to the 16th rest on 2 (band hits, riff; Pawel, 2027-01-01).
+      const smap = m.time_true
+        ? { offset: stave.getX() + TIME_TRUE_LEAD - stave.getNoteStartX(),
+            W: stave.getWidth() - TIME_TRUE_LEAD, noteStartX: stave.getNoteStartX() }
+        : STRICT
         ? { offset: stave.getX() + STRICT_LEAD - stave.getNoteStartX(), W: stave.getWidth(),
             noteStartX: stave.getNoteStartX() }
         : null;
@@ -1753,6 +1773,19 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
         if (isFinite(m.__spacingDev)) alignSecondVoice(voice, voice2, noteArea - 6);
       }
     } catch (e) { console.warn('format failed m', m.index, e); }
+
+    // `time_true` bar, rests: glyph centred on the moment the rest begins, like a notehead.
+    if (m.time_true && !IS_TAB) {
+      let acc = 0, total = 0;
+      for (const n of notes) total += n.getTicks().value();
+      for (const n of notes) {
+        if (n.isRest && n.isRest()) {
+          const want = stave.getX() + TIME_TRUE_LEAD + acc / total * (stave.getWidth() - TIME_TRUE_LEAD);
+          n.setXShift(want - (n.getNoteHeadBeginX() + n.getNoteHeadEndX()) / 2);
+        }
+        acc += n.getTicks().value();
+      }
+    }
 
     // Width is now reserved; blank the annotations so they don't draw at their
     // zig-zagging note-relative positions. We draw the lyrics flat ourselves.
@@ -1933,6 +1966,41 @@ function renderRow(built, rowIdx, container, pageWidth, fillFrac, rowHeight, row
       if ((n.isRest && n.isRest()) || !n.drawNoteHeads) continue;
       n.drawNoteHeads();
     }
+    // `fill_slot`: the rest of the bar is left open for a fill of the player's choice —
+    // an empty box with the text in it, from the first (hidden) rest to the barline.
+    if (m.fill_slot) {
+      const r = notes.find(n => n.isRest && n.isRest());
+      if (r) {
+        const bx = r.getAbsoluteX() - 1, bw = stave.getX() + stave.getWidth() - 8 - bx;
+        const by = stave.getYForLine(0) - 10, bh = stave.getYForLine(4) + 10 - by;
+        ctx.save();
+        ctx.setFillStyle('#fff');
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.setStrokeStyle(NOTE_COLOR);
+        ctx.setLineWidth(2.5);
+        ctx.beginPath();
+        ctx.moveTo(bx, by); ctx.lineTo(bx + bw, by); ctx.lineTo(bx + bw, by + bh);
+        ctx.lineTo(bx, by + bh); ctx.lineTo(bx, by);
+        ctx.stroke();
+        ctx.setFont('Arial', 26, 'bold');
+        ctx.setFillStyle(NOTE_COLOR);
+        ctx.fillText(m.fill_slot, bx + (bw - ctx.measureText(m.fill_slot).width) / 2, by + bh / 2 + 9);
+        ctx.restore();
+      }
+    }
+    // Event `count` ("2 e"): the count written under that hit, below the feet stems.
+    for (const ev of (m.events || [])) {
+      if (!ev.count) continue;
+      const at = frac(ev.position) - frac(m.position);
+      const n = allNotes.find(k => k.__posf != null && !(k.isRest && k.isRest()) && Math.abs(k.__posf - at) < 1e-6);
+      if (!n) continue;
+      ctx.save();
+      ctx.setFont('Arial', 19, 'bold');
+      ctx.setFillStyle(NOTE_COLOR);
+      ctx.fillText(ev.count, (n.getNoteHeadBeginX() + n.getNoteHeadEndX()) / 2 - ctx.measureText(ev.count).width / 2,
+        stave.getYForLine(BOTTOM_LINE) + beamDrop() + 32);
+      ctx.restore();
+    }
     drawAccentBand(ctx, stave, notes);
     drawBuzzMarks(ctx, allNotes);
     drawOpenMarks(ctx, allNotes);
@@ -2049,6 +2117,10 @@ function renderScore(score, container, opts) {
   const feetLift = FEET_DOWN ? FEET_BEAM_RISE - BEAM_RISE : 0;
   ACCENT_Y_RISE = ((SPLIT_STEMS || FEET_DOWN) ? SPLIT_ACCENT_RISE : ACCENT_RISE) + feetLift;
   LABEL_Y_RISE = ((SPLIT_STEMS || FEET_DOWN) ? SPLIT_LABEL_RISE : SECTION_RISE) + feetLift - (print ? PRINT_LABEL_DROP : 0);
+  // Bar chord names (`chord`, e.g. "F#m") get their own line between labels and staff.
+  CHORD_BAND = !IS_TAB && (score.measures || []).some(m => m.chord) ? 28 : 0;
+  // `print_label_lift` (px): labels clear of open hi-hat circles on a big-print sheet.
+  LABEL_Y_RISE += CHORD_BAND + (print && score.print_label_lift || 0);
   HAS_LYRIC2 = (score.lyrics || []).some(l => l.line === 1);
   TUNING = score.tuning || null;
   NUM_LINES = (IS_TAB && TUNING && TUNING.length) ? TUNING.length : (IS_TAB ? 6 : 5);
@@ -2071,6 +2143,18 @@ function renderScore(score, container, opts) {
     t.textContent = score.title;
     t.style.cssText = 'font: bold 12px Georgia, serif; color: #000; margin: 0 0 2px; text-align: right;';
     container.appendChild(t);
+  }
+  // `print_heading` (lines): what to do with the sheet, above the first row (practice sheets).
+  if (print && score.print_heading) {
+    const h = document.createElement('div');
+    h.style.cssText = 'font: 15px Arial, sans-serif; line-height: 1.4; color: #000; margin: 0 0 10px;';
+    score.print_heading.forEach((ln, i) => {
+      const d = document.createElement('div');
+      d.textContent = ln;
+      if (i === 0) d.style.fontWeight = 'bold';
+      h.appendChild(d);
+    });
+    container.appendChild(h);
   }
   // `form_at_end`: the road map prints after the music — read it before the song,
   // and page 1 starts straight on bar 1.
@@ -2123,7 +2207,8 @@ function renderScore(score, container, opts) {
     const hasCaptions = rowBuilt.some(b => b.m.caption);
     const capDrop = rowBuilt.some(b => b.m.caption && b.m.caption_low) ? CAPTION_LOW_DROP : 0;
     const hairpinRoom = rowBuilt.some(b => b.m.cresc_bars) ? 26 : 0;   // crescendo wedge under the beams
-    return Math.round((hasCaptions ? Math.max(inked, rowTop + 8 * sp + 38 + capDrop + 6) : inked) + hairpinRoom);
+    const countRoom = rowBuilt.some(b => (b.m.events || []).some(e => e.count)) ? 30 : 0;   // counts under the hits
+    return Math.round((hasCaptions ? Math.max(inked, rowTop + 8 * sp + 38 + capDrop + 6) : inked) + hairpinRoom + countRoom);
   };
   const fixedRowHeight = (print ? PRINT_ROW_HEIGHT : ROW_HEIGHT) + (IS_TAB ? TAB_ROW_EXTRA : 0) + TOP_STACK_EXTRA
     + (HAS_LYRIC2 && lyrics.length ? LYRIC_LINE2_GAP : 0);
@@ -2228,7 +2313,8 @@ function renderScore(score, container, opts) {
     // label above the staff names the change; the width shows it. One whole-note occupies
     // the same width in every row, so equal-meter bars line up; short section-tail rows
     // fill proportionally and sit left-aligned.
-    const fillFrac = fullRowWeight > 0 ? Math.min(1, rowWeight / fullRowWeight) : 1;
+    // Bar `full_row`: true or a fraction — how much of the line a short row uses all the same.
+    const fillFrac = rowBuilt[0].m.full_row ? +rowBuilt[0].m.full_row : fullRowWeight > 0 ? Math.min(1, rowWeight / fullRowWeight) : 1;
     try {
       const rec = renderRow(rowBuilt, idx, rowDiv, W, fillFrac, rowHeightFor(rowBuilt), rowTop);
       if (rec) ROWS.push(rec);
@@ -2485,7 +2571,7 @@ function renderPracticeGrids(score, container) {
   wrap.className = 'pgrids';
   grids.forEach(g => {
     const box = document.createElement('div');
-    box.className = 'pgrid';
+    box.className = 'pgrid' + (g.big ? ' big' : '');
     const t = document.createElement('div');
     t.className = 'pgrid-title';
     t.textContent = g.title || '';

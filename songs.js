@@ -622,6 +622,36 @@ window.SONGS = [
     "lyrics": true
   },
   {
+    "id": "9000015_3",
+    "song_id": 9000015,
+    "part_id": 3,
+    "instrument": "drums",
+    "artist": "Rock fills Part 1",
+    "title": "Back in Black: Solo with three fills + hits",
+    "name": "Drums | Play once.  Same fill three times.",
+    "lyrics": false
+  },
+  {
+    "id": "9000015_2",
+    "song_id": 9000015,
+    "part_id": 2,
+    "instrument": "drums",
+    "artist": "Rock fills Part 1",
+    "title": "Back in Black: Verse 1 + Chorus with one fill",
+    "name": "Drums | Play 4 times.  Same fill every time.",
+    "lyrics": false
+  },
+  {
+    "id": "9000015_1",
+    "song_id": 9000015,
+    "part_id": 1,
+    "instrument": "drums",
+    "artist": "Rock fills Part 1",
+    "title": "Fills 1-6 in the chord loop",
+    "name": "Drums | Play each line 4 times.  % = the groove again, without the crash.",
+    "lyrics": false
+  },
+  {
     "id": "287_6",
     "song_id": 287,
     "part_id": 6,
